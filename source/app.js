@@ -1,26 +1,21 @@
 'use strict';
 
 (() => {
-  const COLORS = ['#57e3a3', '#ffa871', '#a88bfa', '#61b9ff', '#ff717d', '#e4cf6e', '#5fd3d8', '#f18ccc'];
+  const C = window.LinkPulseCore;
+  if (!C) throw new Error('LinkPulse core did not load.');
   const PRESETS = { '3m': 180000, '15m': 900000, '1h': 3600000, '3h': 10800000, '24h': 86400000 };
-  const PAGE_SIZE = 100;
+  const PAGE_SIZE = 60;
   const DB_NAME = 'linkpulse-local';
   const STORE_NAME = 'workspace';
-  let db = null;
-  let dataset = null;
-  let rangePreset = '3h';
-  let customRange = null;
-  let compareMode = 'previous';
-  let customCompare = null;
-  let chartMode = 'overlay';
-  let selectedLinks = new Set();
-  let tablePage = 0;
-  let toastTimer = null;
-  let chartModel = null;
-  let visibleRows = [];
-
   const $ = (selector) => document.querySelector(selector);
   const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+  const state = {
+    download: null, upload: null, currentName: 'Current workspace', library: [],
+    direction: 'download', chartView: 'overlay', rangePreset: '3h', customRange: null,
+    compareMode: 'previous', customCompare: null, thresholdMbps: 50, thresholdTarget: 'combined',
+    capacities: {}, theme: 'dark', compact: false, selectedLinks: new Set(), tablePage: 0
+  };
+  let db = null, toastTimer = null, saveTimer = null, chartModel = null;
 
   function escapeHtml(value) {
     return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
@@ -29,636 +24,818 @@
     const text = String(value ?? '');
     return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
   }
-  function parseCsv(text, delimiter) {
-    const first = text.split(/\r?\n/, 1)[0] || '';
-    if (!delimiter) {
-      const candidates = [',', '\t', ';'];
-      delimiter = candidates.sort((a, b) => first.split(b).length - first.split(a).length)[0];
-    }
-    const rows = [];
-    let row = [], field = '', quoted = false;
-    for (let i = 0; i < text.length; i++) {
-      const c = text[i];
-      if (quoted) {
-        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
-        else if (c === '"') quoted = false;
-        else field += c;
-      } else if (c === '"' && field.length === 0) quoted = true;
-      else if (c === delimiter) { row.push(field); field = ''; }
-      else if (c === '\n') { row.push(field.replace(/\r$/, '')); rows.push(row); row = []; field = ''; }
-      else field += c;
-    }
-    row.push(field.replace(/\r$/, ''));
-    if (row.some((cell) => cell.length) || rows.length === 0) rows.push(row);
-    return rows.filter((cells) => cells.some((cell) => String(cell).trim() !== ''));
+  function formatRate(bps, decimals = 1) {
+    if (!Number.isFinite(bps) || bps <= 0) return '0 b/s';
+    const units = [['Tb/s', 1e12], ['Gb/s', 1e9], ['Mb/s', 1e6], ['kb/s', 1e3], ['b/s', 1]];
+    const [unit, scale] = units.find(([, value]) => bps >= value) || units.at(-1);
+    const value = bps / scale;
+    const digits = value >= 100 ? 0 : value >= 10 ? Math.min(decimals, 1) : decimals;
+    return `${value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })} ${unit}`;
   }
-  function parseTimestamp(value) {
-    let text = String(value ?? '').trim().replace(/^\uFEFF/, '');
-    if (!text) return NaN;
-    // JavaScript engines vary on SQL-style timestamps; normalize the common form.
-    if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(text)) text = text.replace(/\s+/, 'T');
-    const parsed = Date.parse(text);
-    return Number.isFinite(parsed) ? parsed : NaN;
+  function formatUsage(bits) {
+    const bytes = Math.max(0, Number(bits) || 0) / 8;
+    const units = [['TB', 1e12], ['GB', 1e9], ['MB', 1e6], ['KB', 1e3], ['B', 1]];
+    const [unit, scale] = units.find(([, value]) => bytes >= value) || units.at(-1);
+    const value = bytes / scale;
+    return `${value.toLocaleString(undefined, { maximumFractionDigits: value < 10 ? 2 : value < 100 ? 1 : 0 })} ${unit}`;
   }
-  function parseRate(value) {
-    const raw = String(value ?? '').trim();
-    if (!raw) return { bps: null, valid: false, bare: false };
-    const match = raw.match(/^\s*([+-]?(?:\d+(?:[.,]\d+)*|[.,]\d+))\s*([kKmMgGtT]?)\s*(bits?|bytes?|[bB])?\s*(?:\/\s*s|ps)?\s*$/i);
-    if (!match) return { bps: null, valid: false, bare: false };
-    let numberText = match[1];
-    if (numberText.includes(',') && numberText.includes('.')) numberText = numberText.replace(/,/g, '');
-    else if (numberText.includes(',') && !/\d,\d{1,2}$/.test(numberText)) numberText = numberText.replace(/,/g, '');
-    else numberText = numberText.replace(',', '.');
-    const number = Number(numberText);
-    if (!Number.isFinite(number) || number < 0) return { bps: null, valid: false, bare: false };
-    const prefix = (match[2] || '').toLowerCase();
-    const scale = { '': 1, k: 1e3, m: 1e6, g: 1e9, t: 1e12 }[prefix] || 1;
-    const unitText = match[3] || '';
-    const isBytes = /^bytes?$/i.test(unitText) || unitText === 'B';
-    const bare = !match[2] && !unitText;
-    return { bps: number * scale * (isBytes ? 8 : 1), valid: true, bare };
+  function localInputDate(timestamp) {
+    if (!Number.isFinite(timestamp)) return '';
+    const d = new Date(timestamp), p = (n) => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`;
   }
-  function buildDataset(csvText, sourceName) {
-    const matrix = parseCsv(csvText);
-    if (matrix.length < 2) throw new Error('This CSV needs a header row and at least one data row.');
-    const headers = matrix[0].map((h) => String(h ?? '').replace(/^\uFEFF/, '').trim());
-    const timeIndex = headers.findIndex((h) => /^(time|timestamp|date.?time|datetime|date)$/i.test(h));
-    const ti = timeIndex >= 0 ? timeIndex : 0;
-    const linkIndexes = headers.map((h, i) => ({ h, i })).filter(({ h, i }) => i !== ti && h !== '');
-    if (!linkIndexes.length) throw new Error('No link columns found. Keep the timestamp in one column and one or more link-rate columns beside it.');
-    const rows = [];
-    let invalidTimes = 0, invalidRates = 0, bareRates = 0;
-    for (let r = 1; r < matrix.length; r++) {
-      const cells = matrix[r];
-      const tRaw = cells[ti] ?? '';
-      const t = parseTimestamp(tRaw);
-      if (!Number.isFinite(t)) { invalidTimes++; continue; }
-      const raw = linkIndexes.map(({ i }) => String(cells[i] ?? '').trim());
-      const parsed = raw.map(parseRate);
-      parsed.forEach((item) => { if (item.bare) bareRates++; else if (!item.valid && raw[parsed.indexOf(item)]) invalidRates++; });
-      const values = parsed.map((item) => item.valid ? item.bps : null);
-      const present = values.filter(Number.isFinite);
-      rows.push({ t, timestamp: String(tRaw).trim(), raw, values, combined: present.length ? present.reduce((a, b) => a + b, 0) : null });
+  function parseInputDate(input) { return input?.value ? new Date(input.value).getTime() : NaN; }
+  function prettyDate(timestamp, withSeconds = false) {
+    if (!Number.isFinite(timestamp)) return '—';
+    return new Date(timestamp).toLocaleString(undefined, withSeconds
+      ? { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' }
+      : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function shortDuration(milliseconds) {
+    const seconds = Math.max(0, Math.round(milliseconds / 1000));
+    if (seconds < 60) return `${seconds}s`;
+    if (seconds < 3600) return `${Math.floor(seconds / 60)}m ${seconds % 60}s`;
+    return `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`;
+  }
+  function displayInterval(milliseconds) {
+    if (!milliseconds) return 'unknown interval';
+    const seconds = milliseconds / 1000;
+    return seconds >= 60 ? `~${(seconds / 60).toFixed(seconds >= 600 ? 0 : 1)} min intervals` : `~${Math.round(seconds)} sec intervals`;
+  }
+  function showToast(message) {
+    const element = $('#toast');
+    element.textContent = message;
+    element.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => element.classList.remove('show'), 3200);
+  }
+  function workspaceLinks() { return C.linkMatches(state.download, state.upload); }
+  function hasData() { return Boolean(state.download || state.upload); }
+  function activeBounds() {
+    const datasets = [state.download, state.upload].filter((item) => item?.rows?.length);
+    if (!datasets.length) return { start: 0, end: 0 };
+    return { start: Math.min(...datasets.map((item) => item.minTime)), end: Math.max(...datasets.map((item) => item.maxTime)) };
+  }
+  function getRange() {
+    const bounds = activeBounds();
+    if (!hasData()) return { start: 0, end: 0 };
+    if (state.rangePreset === 'all') return bounds;
+    if (state.rangePreset === 'custom' && state.customRange) return state.customRange;
+    const duration = PRESETS[state.rangePreset] || PRESETS['3h'];
+    return { start: Math.max(bounds.start, bounds.end - duration), end: bounds.end };
+  }
+  function activeRangeLabel(range) {
+    if (state.rangePreset === 'all') return 'Entire available period';
+    if (state.rangePreset === 'custom') return 'Custom range';
+    const labels = { '3m': 'Last 3 minutes', '15m': 'Last 15 minutes', '1h': 'Last hour', '3h': 'Last 3 hours', '24h': 'Last 24 hours' };
+    return `${labels[state.rangePreset] || 'Selected range'} · latest sample anchored`;
+  }
+  function safeDataset(dataset) { return dataset && Array.isArray(dataset.rows) && Array.isArray(dataset.links) ? dataset : null; }
+  function normalizeSaved(saved) {
+    if (!saved || typeof saved !== 'object') return null;
+    if (saved.download || saved.upload || Array.isArray(saved.library)) {
+      return {
+        download: safeDataset(saved.download), upload: safeDataset(saved.upload), library: Array.isArray(saved.library) ? saved.library : [],
+        currentName: saved.currentName || 'Current workspace', prefs: saved.prefs || saved
+      };
     }
-    if (rows.length === 0) throw new Error('No usable timestamps were found. Check the date/time column format.');
-    rows.sort((a, b) => a.t - b.t);
-    const timeSamples = rows.map((row) => row.t);
-    const intervals = [];
-    for (let i = 1; i < timeSamples.length; i++) if (timeSamples[i] > timeSamples[i - 1]) intervals.push(timeSamples[i] - timeSamples[i - 1]);
-    intervals.sort((a, b) => a - b);
-    const medianInterval = intervals.length ? intervals[Math.floor(intervals.length / 2)] : null;
-    const links = linkIndexes.map(({ h }, i) => ({ name: h, color: COLORS[i % COLORS.length] }));
-    return {
-      id: 'active', sourceName: sourceName || 'Imported CSV', links, rows,
-      minTime: rows[0].t, maxTime: rows[rows.length - 1].t,
-      medianInterval, invalidTimes, invalidRates, bareRates,
-      importedAt: new Date().toISOString()
-    };
+    if (Array.isArray(saved.rows) && Array.isArray(saved.links)) {
+      return { download: safeDataset(saved), upload: null, library: [], currentName: 'Recovered workspace', prefs: {} };
+    }
+    return null;
   }
   function openDatabase() {
     if (!('indexedDB' in window)) return Promise.resolve(null);
     return new Promise((resolve) => {
       try {
-        const request = indexedDB.open(DB_NAME, 1);
+        const request = indexedDB.open(DB_NAME, 2);
         request.onupgradeneeded = () => {
-          const database = request.result;
-          if (!database.objectStoreNames.contains(STORE_NAME)) database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+          if (!request.result.objectStoreNames.contains(STORE_NAME)) request.result.createObjectStore(STORE_NAME, { keyPath: 'id' });
         };
         request.onsuccess = () => resolve(request.result);
         request.onerror = () => resolve(null);
       } catch (_) { resolve(null); }
     });
   }
-  function saveWorkspace(value) {
-    const serialized = JSON.stringify(value);
-    try { localStorage.setItem('linkpulse-dataset', serialized); } catch (_) { /* IndexedDB remains the preferred larger store. */ }
-    if (db) {
-      try { const tx = db.transaction(STORE_NAME, 'readwrite'); tx.objectStore(STORE_NAME).put(value); } catch (_) { /* best effort */ }
-    }
+  function readLocalFallback() {
+    try {
+      const value = localStorage.getItem('linkpulse-workspace') || localStorage.getItem('linkpulse-dataset');
+      return value ? normalizeSaved(JSON.parse(value)) : null;
+    } catch (_) { return null; }
   }
   function loadWorkspace() {
     return new Promise((resolve) => {
       if (db) {
         try {
           const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get('active');
-          request.onsuccess = () => resolve(request.result || readLocalFallback());
+          request.onsuccess = () => resolve(normalizeSaved(request.result) || readLocalFallback());
           request.onerror = () => resolve(readLocalFallback());
           return;
-        } catch (_) { /* use local fallback */ }
+        } catch (_) { /* Use local fallback. */ }
       }
       resolve(readLocalFallback());
     });
   }
-  function readLocalFallback() {
-    try { const saved = localStorage.getItem('linkpulse-dataset'); return saved ? JSON.parse(saved) : null; }
-    catch (_) { return null; }
-  }
-  function getRange() {
-    if (!dataset) return { start: 0, end: 0 };
-    if (rangePreset === 'all') return { start: dataset.minTime, end: dataset.maxTime };
-    if (rangePreset === 'custom' && customRange) return customRange;
-    const duration = PRESETS[rangePreset] || PRESETS['3h'];
-    return { start: Math.max(dataset.minTime, dataset.maxTime - duration), end: dataset.maxTime };
-  }
-  function rowsInRange(start, end) {
-    return dataset.rows.filter((row) => row.t >= start && row.t <= end);
-  }
-  function valueAt(row, index) {
-    if (index === -1) return row.combined;
-    return row.values[index];
-  }
-  function integrate(index, start, end) {
-    const rows = dataset.rows;
-    const left = Math.max(start, dataset.minTime);
-    const right = Math.min(end, dataset.maxTime);
-    if (right <= left) return 0;
-    let bits = 0;
-    for (let i = 1; i < rows.length; i++) {
-      const a = rows[i - 1], b = rows[i];
-      if (b.t <= left) continue;
-      if (a.t >= right) break;
-      const v0 = valueAt(a, index), v1 = valueAt(b, index);
-      if (!Number.isFinite(v0) || !Number.isFinite(v1) || b.t <= a.t) continue;
-      const segStart = Math.max(a.t, left), segEnd = Math.min(b.t, right);
-      if (segEnd <= segStart) continue;
-      const dt = b.t - a.t;
-      const f0 = (segStart - a.t) / dt, f1 = (segEnd - a.t) / dt;
-      const rate0 = v0 + (v1 - v0) * f0;
-      const rate1 = v0 + (v1 - v0) * f1;
-      bits += ((rate0 + rate1) / 2) * ((segEnd - segStart) / 1000);
-    }
-    return bits;
-  }
-  function percentile(values, p) {
-    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
-    if (!sorted.length) return 0;
-    const position = (sorted.length - 1) * p;
-    const lower = Math.floor(position), upper = Math.ceil(position);
-    return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
-  }
-  function periodMetrics(start, end) {
-    if (!dataset) return { usageBits: 0, avgBps: 0, peakBps: 0, p95Bps: 0, rows: [] };
-    const rows = rowsInRange(start, end);
-    const boundedStart = Math.max(start, dataset.minTime), boundedEnd = Math.min(end, dataset.maxTime);
-    const usageBits = integrate(-1, start, end);
-    const seconds = Math.max(0, (boundedEnd - boundedStart) / 1000);
-    const rates = rows.map((row) => row.combined).filter(Number.isFinite);
-    const observedPeak = rates.reduce((peak, rate) => Math.max(peak, rate), 0);
+  function currentSnapshot() {
     return {
-      usageBits,
-      avgBps: seconds > 0 ? usageBits / seconds : (rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0),
-      peakBps: observedPeak,
-      p95Bps: percentile(rates, .95),
-      rows
+      id: 'active', download: state.download, upload: state.upload, currentName: state.currentName,
+      library: state.library, prefs: {
+        direction: state.direction, chartView: state.chartView, rangePreset: state.rangePreset, customRange: state.customRange,
+        compareMode: state.compareMode, customCompare: state.customCompare, thresholdMbps: state.thresholdMbps,
+        thresholdTarget: state.thresholdTarget, capacities: state.capacities, theme: state.theme, compact: state.compact,
+        selectedLinks: [...state.selectedLinks]
+      }, updatedAt: new Date().toISOString()
     };
   }
-  function formatRate(bps, decimals = 1) {
-    if (!Number.isFinite(bps) || bps <= 0) return '0 b/s';
-    const units = [['Tb/s', 1e12], ['Gb/s', 1e9], ['Mb/s', 1e6], ['kb/s', 1e3], ['b/s', 1]];
-    const [unit, scale] = units.find(([, value]) => bps >= value) || units[units.length - 1];
-    const value = bps / scale;
-    const digits = value >= 100 ? 0 : value >= 10 ? Math.min(decimals, 1) : decimals;
-    return `${value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })} ${unit}`;
+  function persistNow() {
+    const value = currentSnapshot();
+    let localSaved = false;
+    try { localStorage.setItem('linkpulse-workspace', JSON.stringify(value)); localSaved = true; } catch (_) { /* IndexedDB may still have room. */ }
+    if (db) {
+      try {
+        const tx = db.transaction(STORE_NAME, 'readwrite');
+        tx.objectStore(STORE_NAME).put(value);
+        tx.onerror = () => { if (!localSaved) showToast('Browser storage is full; this workspace may not persist.'); };
+      } catch (_) { if (!localSaved) showToast('Browser storage is unavailable; this workspace may not persist.'); }
+    }
   }
-  function formatUsage(bits) {
-    const bytes = Math.max(0, bits) / 8;
-    const units = [['TB', 1e12], ['GB', 1e9], ['MB', 1e6], ['KB', 1e3], ['B', 1]];
-    const [unit, scale] = units.find(([, value]) => bytes >= value) || units[units.length - 1];
-    const value = bytes / scale;
-    const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
-    return `${value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: value < 10 ? Math.min(2, digits) : 0 })} ${unit}`;
+  function queueSave() { clearTimeout(saveTimer); saveTimer = setTimeout(persistNow, 180); }
+  function restore(snapshot) {
+    state.download = safeDataset(snapshot?.download);
+    state.upload = safeDataset(snapshot?.upload);
+    state.library = Array.isArray(snapshot?.library) ? snapshot.library : [];
+    state.currentName = snapshot?.currentName || 'Current workspace';
+    const prefs = snapshot?.prefs || {};
+    if (['download', 'upload', 'combined', 'compare'].includes(prefs.direction)) state.direction = prefs.direction;
+    if (['overlay', 'combined', 'split'].includes(prefs.chartView)) state.chartView = prefs.chartView;
+    if (['3m', '15m', '1h', '3h', '24h', 'all', 'custom'].includes(prefs.rangePreset)) state.rangePreset = prefs.rangePreset;
+    if (prefs.customRange?.start < prefs.customRange?.end) state.customRange = prefs.customRange;
+    if (['previous', 'previous-day', 'custom'].includes(prefs.compareMode)) state.compareMode = prefs.compareMode;
+    if (prefs.customCompare?.start < prefs.customCompare?.end) state.customCompare = prefs.customCompare;
+    if (Number.isFinite(Number(prefs.thresholdMbps)) && Number(prefs.thresholdMbps) >= 0) state.thresholdMbps = Number(prefs.thresholdMbps);
+    if (['download', 'upload', 'combined'].includes(prefs.thresholdTarget)) state.thresholdTarget = prefs.thresholdTarget;
+    if (prefs.capacities && typeof prefs.capacities === 'object') state.capacities = prefs.capacities;
+    if (prefs.theme === 'light' || prefs.theme === 'dark') state.theme = prefs.theme;
+    state.compact = Boolean(prefs.compact);
+    state.selectedLinks = new Set(Array.isArray(prefs.selectedLinks) ? prefs.selectedLinks : []);
   }
-  function localInputDate(timestamp) {
-    if (!Number.isFinite(timestamp)) return '';
-    const d = new Date(timestamp);
-    const pad = (v) => String(v).padStart(2, '0');
-    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  function syncPreferences() {
+    document.documentElement.dataset.theme = state.theme;
+    document.body.classList.toggle('compact', state.compact);
+    $('#themeToggle').textContent = state.theme === 'dark' ? 'Light mode' : 'Dark mode';
+    $('#compactToggle').setAttribute('aria-pressed', String(state.compact));
+    $('#compactToggle').textContent = state.compact ? 'Comfortable' : 'Compact';
+    $('#currentWorkspaceName').textContent = state.currentName;
   }
-  function parseInputDate(input) {
-    const value = input?.value;
-    return value ? new Date(value).getTime() : NaN;
+
+  function datasetMeta(dataset) {
+    if (!dataset) return 'No file loaded';
+    const coverage = `${prettyDate(dataset.minTime)} – ${prettyDate(dataset.maxTime)}`;
+    return `${dataset.rows.length.toLocaleString()} samples · ${dataset.links.length} links · ${displayInterval(dataset.medianInterval)} · ${coverage}`;
   }
-  function shortDate(timestamp) {
-    return new Date(timestamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  function updateDatasetHeader(links) {
+    $('#downloadFilename').textContent = state.download?.sourceName || 'No Download CSV selected';
+    $('#downloadMeta').textContent = datasetMeta(state.download);
+    $('#downloadSlotStatus').textContent = state.download ? 'LOADED' : 'EMPTY';
+    $('#uploadFilename').textContent = state.upload?.sourceName || 'No Upload CSV selected';
+    $('#uploadMeta').textContent = datasetMeta(state.upload);
+    $('#uploadSlotStatus').textContent = state.upload ? 'LOADED' : 'OPTIONAL';
+    const matched = links.filter((link) => link.matched).length;
+    $('#matchStatus').textContent = state.download && state.upload
+      ? `${matched}/${links.length} link names aligned · ${links.length - matched} unmatched remain visible`
+      : state.download || state.upload ? 'Import the other direction to match link names' : 'Import either direction to begin';
+    $('#datasetTopName').textContent = state.currentName.slice(0, 24);
+    $('#workspaceLibraryName').value = state.currentName === 'Current workspace' ? '' : state.currentName;
+    $('#workspaceSelect').innerHTML = '<option value="">Saved workspaces…</option>' + state.library.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(item.name)}</option>`).join('');
+    $('#workspaceSelect').disabled = state.library.length === 0;
+    $('#loadWorkspaceButton').disabled = state.library.length === 0;
+    $('#deleteWorkspaceButton').disabled = state.library.length === 0;
+    $('#downloadClear').disabled = !state.download;
+    $('#uploadClear').disabled = !state.upload;
+    $('#linkCountSide').textContent = String(links.length);
+    $('#activeCoverage').textContent = state.download || state.upload ? `${prettyDate(activeBounds().start)} — ${prettyDate(activeBounds().end)}` : 'No coverage yet';
+    const unmatchedCount = links.filter((link) => !link.matched).length;
+    $('#matchPill').textContent = state.download && state.upload ? `${matched} matched · ${unmatchedCount} unmatched` : 'Pair directions';
+    $('#emptyStateBanner').classList.toggle('hidden', Boolean(state.download && state.upload));
+    if (!hasData()) {
+      $('#emptyStateTitle').textContent = 'Start with a Download or Upload CSV';
+      $('#emptyStateText').textContent = 'Choose either file to begin. LinkPulse reads and stores your data only in this browser.';
+    } else if (!state.download || !state.upload) {
+      const missing = state.download ? 'Upload' : 'Download';
+      $('#emptyStateTitle').textContent = `Add an ${missing} CSV to unlock paired views`;
+      $('#emptyStateText').textContent = 'The available direction remains fully analyzable. Combined and same-period comparison views will appear when both directions are loaded.';
+    }
+    $('#missingDirectionNote').classList.toggle('hidden', Boolean(state.download && state.upload));
+    $('#missingDirectionNote').textContent = !hasData() ? 'Choose a CSV above to populate charts and metrics.' : `Import the ${state.download ? 'Upload' : 'Download'} CSV when available; one-direction metrics remain active.`;
+    renderSidebarLinks(links);
   }
-  function preciseDate(timestamp) {
-    return new Date(timestamp).toLocaleString(undefined, { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
-  }
-  function timeCoverageLabel(start, end) {
-    const sameDay = new Date(start).toDateString() === new Date(end).toDateString();
-    const opts = sameDay ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
-    return `${new Date(start).toLocaleString(undefined, opts)} – ${new Date(end).toLocaleString(undefined, opts)}`;
-  }
-  function median(values) {
-    const xs = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
-    if (!xs.length) return null;
-    return xs[Math.floor(xs.length / 2)];
-  }
-  function displayInterval(ms) {
-    if (!ms) return 'unknown interval';
-    const sec = ms / 1000;
-    return sec >= 60 ? `~${(sec / 60).toFixed(sec >= 600 ? 0 : 1)} min intervals` : `~${Math.round(sec)} sec intervals`;
-  }
-  function showToast(message) {
-    const el = $('#toast');
-    el.textContent = message;
-    el.classList.add('show');
-    clearTimeout(toastTimer);
-    toastTimer = setTimeout(() => el.classList.remove('show'), 2700);
-  }
-  function activeRangeLabel(start, end) {
-    if (rangePreset === 'all') return 'Entire dataset';
-    if (rangePreset === 'custom') return 'Custom range';
-    const labels = { '3m': 'Last 3 minutes', '15m': 'Last 15 minutes', '1h': 'Last hour', '3h': 'Last 3 hours', '24h': 'Last 24 hours' };
-    return labels[rangePreset] || timeCoverageLabel(start, end);
-  }
-  function updateDatasetHeader() {
-    $('#datasetName').textContent = dataset.sourceName;
-    $('#datasetTopName').textContent = dataset.sourceName.replace(/\.csv$/i, '').slice(0, 28);
-    $('#datasetMeta').textContent = `${dataset.rows.length.toLocaleString()} samples · ${dataset.links.length} ${dataset.links.length === 1 ? 'link' : 'links'} · ${displayInterval(dataset.medianInterval)}`;
-    $('#coverageText').textContent = `${shortDate(dataset.minTime)} — ${shortDate(dataset.maxTime)}`;
-    $('#linkCountSide').textContent = String(dataset.links.length);
-    renderSidebarLinks();
-  }
-  function renderSidebarLinks() {
+  function renderSidebarLinks(links) {
     const parent = $('#sidebarLinks');
     parent.replaceChildren();
-    dataset.links.forEach((link, i) => {
+    const validKeys = new Set(links.map((link) => link.key));
+    state.selectedLinks = new Set([...state.selectedLinks].filter((key) => validKeys.has(key)));
+    if (!state.selectedLinks.size && links.length) links.forEach((link) => state.selectedLinks.add(link.key));
+    links.forEach((link) => {
+      const active = state.selectedLinks.has(link.key);
       const button = document.createElement('button');
-      button.className = 'sidebar-link';
-      button.title = link.name;
-      button.innerHTML = `<span class="link-color" style="--link-color:${link.color}"></span><span>${escapeHtml(link.name)}</span><span class="link-state">${selectedLinks.has(i) ? 'ON' : 'OFF'}</span>`;
+      button.className = `sidebar-link${active ? '' : ' is-off'}`;
+      button.title = `${link.name}${link.matched ? '' : ' · only in one direction'}`;
+      button.innerHTML = `<span class="link-color" style="--link-color:${link.color}"></span><span>${escapeHtml(link.name)}</span><span class="link-state">${active ? 'ON' : 'OFF'}</span>`;
       button.addEventListener('click', () => {
-        if (selectedLinks.has(i)) selectedLinks.delete(i); else selectedLinks.add(i);
-        renderDashboard();
+        if (state.selectedLinks.has(link.key) && state.selectedLinks.size === 1) { showToast('Keep at least one link visible.'); return; }
+        if (state.selectedLinks.has(link.key)) state.selectedLinks.delete(link.key); else state.selectedLinks.add(link.key);
+        state.tablePage = 0; persistNow(); renderDashboard();
       });
       parent.appendChild(button);
     });
   }
-  function renderMetrics(range, rows) {
-    const metrics = periodMetrics(range.start, range.end);
-    $('#metricUsage').textContent = formatUsage(metrics.usageBits);
-    $('#metricAverage').textContent = formatRate(metrics.avgBps);
-    $('#metricPeak').textContent = formatRate(metrics.peakBps);
-    $('#metricP95').textContent = formatRate(metrics.p95Bps);
-    $('#filteredCount').textContent = rows.length.toLocaleString();
-    $('#rangeContext').textContent = `${activeRangeLabel(range.start, range.end)} · latest sample anchored`;
-    const samplePeriod = rows.length > 1 ? (rows.at(-1).t - rows[0].t) / 1000 : 0;
-    $('#metricUsageUnit').textContent = samplePeriod ? `over ${Math.max(1, Math.round(samplePeriod / 60))} min` : 'estimated';
-    const spark = $('#usageSpark');
-    const points = rows.map((r) => r.combined).filter(Number.isFinite).slice(-45);
-    if (points.length > 1) {
-      const max = Math.max(...points) || 1;
-      const coords = points.map((v, i) => `${(i / (points.length - 1)) * 100},${23 - (v / max) * 20}`).join(' ');
-      spark.innerHTML = `<svg viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="${coords}" fill="none" stroke="#57e3a3" stroke-width="1.4" vector-effect="non-scaling-stroke"/><polyline points="0,24 ${coords} 100,24" fill="#57e3a3" opacity=".25"/></svg>`;
-    } else spark.replaceChildren();
-  }
-  function buildSeries(rows, includeCombined = true) {
-    const series = [];
-    if (includeCombined) series.push({ name: 'Combined', color: '#e8eeeb', index: -1, dashed: true });
-    dataset.links.forEach((link, index) => {
-      if (selectedLinks.has(index)) series.push({ name: link.name, color: link.color, index, dashed: false });
+
+  function rangeSourceRows(direction) {
+    const dataset = direction === 'download' ? state.download : state.upload;
+    const links = workspaceLinks();
+    if (!dataset) return [];
+    return dataset.rows.map((source) => {
+      const downLinks = links.map((link) => direction === 'download' && link.downloadIndex >= 0 ? source.values[link.downloadIndex] : null);
+      const upLinks = links.map((link) => direction === 'upload' && link.uploadIndex >= 0 ? source.values[link.uploadIndex] : null);
+      const combinedLinks = downLinks.map((value, index) => Number.isFinite(value) && Number.isFinite(upLinks[index]) ? value + upLinks[index] : Number.isFinite(value) ? value : upLinks[index]);
+      return {
+        t: source.t, timestamp: source.timestamp, downLinks, upLinks, combinedLinks,
+        downTotal: direction === 'download' ? source.combined : null, upTotal: direction === 'upload' ? source.combined : null,
+        combinedTotal: source.combined, downRaw: direction === 'download' ? source.raw : null,
+        upRaw: direction === 'upload' ? source.raw : null, downExact: direction === 'download', upExact: direction === 'upload'
+      };
     });
-    return series;
   }
-  function renderLegend() {
-    const legend = $('#chartLegend');
-    legend.replaceChildren();
-    const items = [{ name: 'Combined', color: '#e8eeeb', index: -1, dashed: true }, ...dataset.links.map((link, i) => ({ ...link, index: i }))];
-    items.forEach((item) => {
-      const button = document.createElement('button');
-      button.className = `legend-item${item.index >= 0 && !selectedLinks.has(item.index) ? ' disabled' : ''}`;
-      button.innerHTML = `<span class="legend-swatch${item.index === -1 ? ' combined' : ''}" style="--legend-color:${item.color}"></span><span>${escapeHtml(item.name)}</span>`;
-      button.addEventListener('click', () => {
-        if (item.index === -1) { chartMode = chartMode === 'combined' ? 'overlay' : 'combined'; }
-        else if (selectedLinks.has(item.index)) selectedLinks.delete(item.index); else selectedLinks.add(item.index);
-        renderDashboard();
-      });
-      legend.appendChild(button);
+  function commonRows() { return C.makeTimeline(state.download, state.upload, workspaceLinks()); }
+  function rowsForDirection(direction) {
+    if (direction === 'download') return rangeSourceRows('download');
+    if (direction === 'upload') return rangeSourceRows('upload');
+    return commonRows();
+  }
+  function rowsInRange(rows, range) { return rows.filter((row) => row.t >= range.start && row.t <= range.end); }
+  function rowsForThreshold(target) {
+    if (target === 'download') return rangeSourceRows('download');
+    if (target === 'upload') return rangeSourceRows('upload');
+    return commonRows();
+  }
+  function statsForDirection(direction, range) {
+    if (direction === 'download') return C.statsForDataset(state.download, -1, range.start, range.end);
+    if (direction === 'upload') return C.statsForDataset(state.upload, -1, range.start, range.end);
+    return C.statsCombined(state.download, state.upload, workspaceLinks(), range.start, range.end);
+  }
+  function statsForView(range) {
+    return state.direction === 'compare' ? statsForDirection('combined', range) : statsForDirection(state.direction, range);
+  }
+  function seriesForView() {
+    const links = workspaceLinks().filter((link) => state.selectedLinks.has(link.key));
+    const total = (name, field, color, dashed = false) => ({ name, field, color, dashed, get: (row) => row[field] });
+    const linkSeries = (link, index, property, labelPrefix = '') => ({
+      name: labelPrefix ? `${labelPrefix} ${link.name}` : link.name, color: link.color, dashed: false,
+      get: (row) => row[property]?.[index]
     });
+    if (state.direction === 'download') return [total('Download total', 'downTotal', '#f1f4f2', true), ...links.map((link) => linkSeries(link, workspaceLinks().findIndex((item) => item.key === link.key), 'downLinks'))];
+    if (state.direction === 'upload') return [total('Upload total', 'upTotal', '#f1f4f2', true), ...links.map((link) => linkSeries(link, workspaceLinks().findIndex((item) => item.key === link.key), 'upLinks'))];
+    if (state.direction === 'combined') return [total('Combined total', 'combinedTotal', '#f1f4f2', true), ...links.map((link) => linkSeries(link, workspaceLinks().findIndex((item) => item.key === link.key), 'combinedLinks'))];
+    return [total('Download total', 'downTotal', '#61b9ff'), total('Upload total', 'upTotal', '#ffa871')];
+  }
+  function seriesForSingle(series) { return [{ ...series, dashed: false }]; }
+  function chartThresholdVisible() {
+    if (state.direction === 'compare') return state.thresholdTarget !== 'combined';
+    return state.direction === state.thresholdTarget;
+  }
+  function drawCanvas(canvas, series, rows, range, main = false, threshold = null) {
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(320, rect.width || canvas.parentElement?.clientWidth || 700);
+    const height = Math.max(120, rect.height || 240);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * dpr); canvas.height = Math.round(height * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.clearRect(0, 0, width, height);
+    const css = getComputedStyle(document.documentElement);
+    const grid = css.getPropertyValue('--chart-grid').trim() || '#252a31';
+    const muted = css.getPropertyValue('--muted').trim() || '#8b929c';
+    const bounds = { left: main ? 58 : 44, right: width - 12, top: 12, bottom: height - (main ? 28 : 20) };
+    const plotWidth = Math.max(1, bounds.right - bounds.left), plotHeight = Math.max(1, bounds.bottom - bounds.top);
+    if (!rows.length) {
+      ctx.fillStyle = muted; ctx.font = '12px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('Import a CSV to see sampled throughput', width / 2, height / 2);
+      return { canvas, width, height, bounds, rows, allRows: rows, series, range, x: () => 0, y: () => 0 };
+    }
+    const step = Math.max(1, Math.ceil(rows.length / Math.max(600, Math.floor(plotWidth * 2))));
+    const drawRows = rows.filter((_, index) => index % step === 0 || index === rows.length - 1);
+    let maxValue = threshold || 0;
+    for (const row of drawRows) for (const item of series) { const value = item.get(row); if (Number.isFinite(value)) maxValue = Math.max(maxValue, value); }
+    const ceiling = niceTop(maxValue * 1.08 || 1);
+    const x = (time) => bounds.left + (range.end === range.start ? 0 : (time - range.start) / (range.end - range.start) * plotWidth);
+    const y = (value) => bounds.bottom - (value / ceiling) * plotHeight;
+    ctx.font = '9px ui-monospace, SFMono-Regular, Menlo, monospace'; ctx.textBaseline = 'middle';
+    for (let i = 0; i <= 4; i++) {
+      const value = ceiling * i / 4, yy = y(value);
+      ctx.strokeStyle = grid; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bounds.left, Math.round(yy) + .5); ctx.lineTo(bounds.right, Math.round(yy) + .5); ctx.stroke();
+      if (main) { ctx.fillStyle = muted; ctx.textAlign = 'right'; ctx.fillText(tickRate(value), bounds.left - 8, yy); }
+    }
+    for (let i = 0; i <= 4; i++) {
+      const xx = bounds.left + plotWidth * i / 4;
+      ctx.strokeStyle = grid; ctx.beginPath(); ctx.moveTo(Math.round(xx) + .5, bounds.top); ctx.lineTo(Math.round(xx) + .5, bounds.bottom); ctx.stroke();
+    }
+    for (const item of series) {
+      ctx.strokeStyle = item.color; ctx.lineWidth = item.dashed ? 1.8 : 1.4; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash(item.dashed ? [5, 4] : []); ctx.beginPath();
+      let active = false;
+      for (const row of drawRows) {
+        const value = item.get(row);
+        if (!Number.isFinite(value)) { active = false; continue; }
+        if (!active) { ctx.moveTo(x(row.t), y(value)); active = true; } else ctx.lineTo(x(row.t), y(value));
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    if (Number.isFinite(threshold) && threshold >= 0 && threshold <= ceiling) {
+      const yy = y(threshold);
+      ctx.strokeStyle = '#ffbc70'; ctx.lineWidth = 1.2; ctx.setLineDash([6, 5]); ctx.beginPath(); ctx.moveTo(bounds.left, yy); ctx.lineTo(bounds.right, yy); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = '#ffbc70'; ctx.textAlign = 'right'; ctx.textBaseline = 'bottom'; ctx.fillText(`Threshold ${formatRate(threshold)}`, bounds.right, yy - 3);
+    }
+    return { canvas, width, height, bounds, rows: drawRows, allRows: rows, series, range, x, y };
   }
   function niceTop(value) {
     if (!(value > 0)) return 1;
-    const power = Math.pow(10, Math.floor(Math.log10(value)));
-    const n = value / power;
-    const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+    const power = Math.pow(10, Math.floor(Math.log10(value))), normalized = value / power;
+    const step = normalized <= 1 ? 1 : normalized <= 2 ? 2 : normalized <= 2.5 ? 2.5 : normalized <= 5 ? 5 : 10;
     return step * power;
   }
   function tickRate(value) {
     if (value === 0) return '0';
     const units = [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k']];
     const found = units.find(([scale]) => value >= scale);
-    if (!found) return String(Math.round(value));
-    return `${(value / found[0]).toFixed(value / found[0] >= 10 ? 0 : 1)}${found[1]}`;
+    return found ? `${(value / found[0]).toFixed(value / found[0] >= 10 ? 0 : 1)}${found[1]}` : String(Math.round(value));
   }
-  function drawCanvas(canvas, series, rows, range, isMain = false) {
-    if (!canvas) return null;
-    const rect = canvas.getBoundingClientRect();
-    const width = Math.max(300, rect.width || canvas.parentElement?.clientWidth || 600);
-    const height = Math.max(105, rect.height || 220);
-    const dpr = Math.min(2, window.devicePixelRatio || 1);
-    canvas.width = Math.round(width * dpr);
-    canvas.height = Math.round(height * dpr);
-    const ctx = canvas.getContext('2d');
-    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.clearRect(0, 0, width, height);
-    const bounds = { left: isMain ? 55 : 41, right: width - 11, top: 10, bottom: height - (isMain ? 25 : 19) };
-    const plotWidth = Math.max(1, bounds.right - bounds.left), plotHeight = Math.max(1, bounds.bottom - bounds.top);
-    if (!rows.length) {
-      ctx.fillStyle = '#737c86'; ctx.font = '10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('No samples in this time range', width / 2, height / 2);
-      return { canvas, width, height, bounds, rows, series, range };
-    }
-    const step = Math.max(1, Math.ceil(rows.length / Math.max(500, Math.floor(plotWidth * 2))));
-    const drawRows = rows.filter((_, index) => index % step === 0 || index === rows.length - 1);
-    let maxValue = 0;
-    for (const row of drawRows) for (const s of series) { const v = valueAt(row, s.index); if (Number.isFinite(v)) maxValue = Math.max(maxValue, v); }
-    const ceiling = niceTop(maxValue * 1.08 || 1);
-    const x = (t) => bounds.left + (range.end === range.start ? 0 : ((t - range.start) / (range.end - range.start)) * plotWidth);
-    const y = (v) => bounds.bottom - (v / ceiling) * plotHeight;
-    ctx.font = '8px "DM Mono", monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
-    for (let i = 0; i <= 4; i++) {
-      const val = ceiling * i / 4, yy = y(val);
-      ctx.strokeStyle = '#20242a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bounds.left, Math.round(yy) + .5); ctx.lineTo(bounds.right, Math.round(yy) + .5); ctx.stroke();
-      if (isMain) { ctx.fillStyle = '#69727c'; ctx.fillText(tickRate(val), bounds.left - 8, yy); }
-    }
-    for (let i = 0; i <= 4; i++) {
-      const xx = bounds.left + plotWidth * i / 4;
-      ctx.strokeStyle = '#1a1e23'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.round(xx) + .5, bounds.top); ctx.lineTo(Math.round(xx) + .5, bounds.bottom); ctx.stroke();
-    }
-    for (const s of series) {
-      ctx.strokeStyle = s.color; ctx.lineWidth = s.index === -1 ? 1.8 : 1.35; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash(s.dashed ? [4, 4] : []); ctx.beginPath();
-      let active = false;
-      for (const row of drawRows) {
-        const v = valueAt(row, s.index);
-        if (!Number.isFinite(v)) { active = false; continue; }
-        const xx = x(row.t), yy = y(v);
-        if (!active) { ctx.moveTo(xx, yy); active = true; } else ctx.lineTo(xx, yy);
-      }
-      ctx.stroke(); ctx.setLineDash([]);
-    }
-    return { canvas, width, height, bounds, rows: drawRows, allRows: rows, series, range, x, y };
+  function renderLegend(series) {
+    const legend = $('#chartLegend'); legend.replaceChildren();
+    series.forEach((item, index) => {
+      const button = document.createElement('button'); button.className = `legend-item${index > (state.direction === 'compare' ? 1 : 0) && !state.selectedLinks.has(workspaceLinks().find((link) => link.name === item.name)?.key) ? ' disabled' : ''}`;
+      button.innerHTML = `<span class="legend-swatch" style="--legend-color:${item.color}"></span><span>${escapeHtml(item.name)}</span>`;
+      button.addEventListener('click', () => {
+        const link = workspaceLinks().find((value) => value.name === item.name);
+        if (link) { state.selectedLinks.has(link.key) ? state.selectedLinks.delete(link.key) : state.selectedLinks.add(link.key); queueSave(); renderDashboard(); }
+      });
+      legend.appendChild(button);
+    });
   }
-  function setChartTooltip(model, event) {
-    if (!model || !model.allRows?.length) return;
-    const rect = model.canvas.getBoundingClientRect();
-    const targetX = event.clientX - rect.left;
-    const plot = model.bounds;
-    if (targetX < plot.left || targetX > plot.right) { $('#chartTooltip').classList.add('hidden'); return; }
-    const targetTime = model.range.start + ((targetX - plot.left) / (plot.right - plot.left)) * (model.range.end - model.range.start);
-    let nearest = model.allRows[0];
-    let best = Infinity;
-    for (const row of model.allRows) { const dist = Math.abs(row.t - targetTime); if (dist < best) { best = dist; nearest = row; } }
-    const x = model.x(nearest.t);
-    const ctx = model.canvas.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
-    ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-    ctx.strokeStyle = '#68727c'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, plot.top); ctx.lineTo(x, plot.bottom); ctx.stroke(); ctx.setLineDash([]);
-    for (const s of model.series) {
-      const value = valueAt(nearest, s.index);
-      if (!Number.isFinite(value)) continue;
-      ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x, model.y(value), 3, 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-    const rowsHtml = model.series.map((s) => {
-      const value = valueAt(nearest, s.index);
-      if (!Number.isFinite(value)) return '';
-      return `<div class="tooltip-row"><span class="tooltip-key" style="--tooltip-color:${s.color}"><i></i>${escapeHtml(s.name)}</span><span class="tooltip-value">${escapeHtml(formatRate(value))}</span></div>`;
-    }).join('');
-    const tooltip = $('#chartTooltip');
-    tooltip.innerHTML = `<div class="tooltip-time">${escapeHtml(preciseDate(nearest.t))}</div>${rowsHtml}`;
-    tooltip.classList.remove('hidden');
-    const left = Math.min(Math.max(8, x + 10), model.width - 165);
-    tooltip.style.left = `${left}px`;
-    tooltip.style.top = `${Math.max(2, Math.min(model.height - 105, event.clientY - rect.top - 38))}px`;
-  }
-  function renderChart(range, rows) {
-    const mainArea = $('#chartArea'), canvas = $('#mainChart'), split = $('#splitCharts');
-    $$('.view-button').forEach((button) => button.classList.toggle('active', button.dataset.view === chartMode));
+  function renderChart(range) {
+    const rows = rowsInRange(rowsForDirection(state.direction === 'compare' ? 'compare' : state.direction), range);
+    const mainArea = $('#chartArea'), split = $('#splitCharts'), series = seriesForView();
+    $$('.view-button').forEach((button) => button.classList.toggle('active', button.dataset.view === state.chartView));
     $('#chartTooltip').classList.add('hidden');
-    if (chartMode === 'split') {
+    if (state.chartView === 'split') {
       mainArea.classList.add('hidden'); $('#chartLegend').classList.add('hidden'); split.classList.remove('hidden'); split.replaceChildren();
-      const seriesDefs = [{ name: 'Combined', color: '#e8eeeb', index: -1, dashed: true }, ...dataset.links.map((l, i) => ({ ...l, index: i }))].filter((s) => s.index === -1 || selectedLinks.has(s.index));
-      seriesDefs.forEach((s) => {
-        const card = document.createElement('div'); card.className = 'mini-chart';
-        const title = document.createElement('div'); title.className = 'mini-chart-title';
-        title.innerHTML = `<span class="legend-swatch" style="--legend-color:${s.color};background:${s.color}"></span>${escapeHtml(s.name)}`;
-        const c = document.createElement('canvas'); c.setAttribute('aria-label', `${s.name} throughput chart`); c.setAttribute('role', 'img');
-        card.append(title, c); split.appendChild(card);
-        drawCanvas(c, [s], rows, range, false);
+      series.forEach((item) => {
+        const card = document.createElement('article'); card.className = 'mini-chart';
+        const title = document.createElement('div'); title.className = 'mini-chart-title'; title.innerHTML = `<span class="legend-swatch" style="--legend-color:${item.color}"></span>${escapeHtml(item.name)}`;
+        const canvas = document.createElement('canvas'); canvas.setAttribute('aria-label', `${item.name} throughput chart`); canvas.setAttribute('role', 'img');
+        card.append(title, canvas); split.appendChild(card);
+        drawCanvas(canvas, seriesForSingle(item), rows, range, false, chartThresholdVisible() ? state.thresholdMbps * 1e6 : null);
       });
     } else {
       mainArea.classList.remove('hidden'); $('#chartLegend').classList.remove('hidden'); split.classList.add('hidden');
-      const series = chartMode === 'combined' ? [{ name: 'Combined', color: '#e8eeeb', index: -1, dashed: false }] : buildSeries(rows, true);
-      chartModel = drawCanvas(canvas, series, rows, range, true);
-      canvas.onpointermove = (event) => {
-        if (!chartModel) return;
-        chartModel = drawCanvas(canvas, chartModel.series, chartModel.allRows, chartModel.range, true);
-        setChartTooltip(chartModel, event);
-      };
-      canvas.onpointerleave = () => {
-        $('#chartTooltip').classList.add('hidden');
-        if (chartModel) chartModel = drawCanvas(canvas, chartModel.series, chartModel.allRows, chartModel.range, true);
-      };
+      const shown = state.chartView === 'combined' && state.direction !== 'compare' ? series.slice(0, 1) : series;
+      renderLegend(shown);
+      chartModel = drawCanvas($('#mainChart'), shown, rows, range, true, chartThresholdVisible() ? state.thresholdMbps * 1e6 : null);
+      $('#mainChart').onpointermove = handleChartPointer;
+      $('#mainChart').onpointerleave = () => { $('#chartTooltip').classList.add('hidden'); chartModel = drawCanvas($('#mainChart'), shown, rows, range, true, chartThresholdVisible() ? state.thresholdMbps * 1e6 : null); };
     }
-    $('#chartStartLabel').textContent = rows.length ? shortDate(rows[0].t) : '—';
-    $('#chartEndLabel').textContent = rows.length ? shortDate(rows.at(-1).t) : '—';
-    $('#chartSubtitle').textContent = chartMode === 'combined' ? 'All link rates summed into one combined throughput series' : chartMode === 'split' ? 'Combined throughput alongside an individual chart for every link' : 'Per-link rates shown alongside combined throughput';
+    $('#chartStartLabel').textContent = rows.length ? prettyDate(rows[0].t) : '—';
+    $('#chartEndLabel').textContent = rows.length ? prettyDate(rows.at(-1).t) : '—';
+    const subtitles = {
+      download: 'Download link samples on their original timestamps', upload: 'Upload link samples on their original timestamps',
+      combined: 'Download and Upload rates summed by normalized link name; mismatched clocks are interpolated within observed coverage',
+      compare: 'Download and Upload aggregate rates compared over the same selected time range'
+    };
+    $('#chartSubtitle').textContent = subtitles[state.direction];
+    $('#thresholdChartNote').textContent = chartThresholdVisible() ? `Dashed line: ${state.thresholdMbps} Mbps ${state.thresholdTarget} threshold` : `Threshold target is ${state.thresholdTarget}; switch to that direction or Compare to see its line.`;
   }
+  function handleChartPointer(event) {
+    if (!chartModel?.allRows?.length) return;
+    const rect = chartModel.canvas.getBoundingClientRect(), px = event.clientX - rect.left;
+    if (px < chartModel.bounds.left || px > chartModel.bounds.right) { $('#chartTooltip').classList.add('hidden'); return; }
+    const time = chartModel.range.start + (px - chartModel.bounds.left) / (chartModel.bounds.right - chartModel.bounds.left) * (chartModel.range.end - chartModel.range.start);
+    let row = chartModel.allRows[0], distance = Infinity;
+    chartModel.allRows.forEach((candidate) => { const current = Math.abs(candidate.t - time); if (current < distance) { distance = current; row = candidate; } });
+    const rowsHtml = chartModel.series.map((item) => {
+      const value = item.get(row);
+      return Number.isFinite(value) ? `<div class="tooltip-row"><span class="tooltip-key"><i style="--tooltip-color:${item.color}"></i>${escapeHtml(item.name)}</span><span class="tooltip-value">${escapeHtml(formatRate(value))}</span></div>` : '';
+    }).join('');
+    const tooltip = $('#chartTooltip'); tooltip.innerHTML = `<div class="tooltip-time">${escapeHtml(prettyDate(row.t, true))}</div>${rowsHtml}`; tooltip.classList.remove('hidden');
+    const left = Math.min(Math.max(8, chartModel.x(row.t) + 10), chartModel.width - 180);
+    tooltip.style.left = `${left}px`; tooltip.style.top = `${Math.max(4, Math.min(chartModel.height - 105, event.clientY - rect.top - 34))}px`;
+  }
+
+  function renderMetrics(range) {
+    const metrics = statsForView(range), rows = rowsInRange(rowsForDirection(state.direction === 'compare' ? 'compare' : state.direction), range);
+    const labels = {
+      download: ['DOWNLOAD CONSUMED', 'Download average', 'Download peak', 'Download p95'],
+      upload: ['UPLOAD CONSUMED', 'Upload average', 'Upload peak', 'Upload p95'],
+      combined: ['TOTAL CONSUMED', 'Combined average', 'Combined peak', 'Combined p95'],
+      compare: ['TOTAL CONSUMED', 'Combined average', 'Combined peak', 'Combined p95']
+    }[state.direction];
+    $('#metricUsageLabel').textContent = labels[0]; $('#metricAverageLabel').textContent = labels[1].toUpperCase();
+    $('#metricPeakLabel').textContent = labels[2].toUpperCase(); $('#metricP95Label').textContent = labels[3].toUpperCase();
+    $('#metricUsage').textContent = formatUsage(metrics.usageBits); $('#metricAverage').textContent = formatRate(metrics.avgBps);
+    $('#metricPeak').textContent = formatRate(metrics.peakBps); $('#metricP95').textContent = formatRate(metrics.p95Bps);
+    $('#metricUsageUnit').textContent = metrics.coverageSeconds ? `over ${shortDuration(metrics.coverageSeconds * 1000)}` : 'estimated';
+    $('#filteredCount').textContent = rows.length.toLocaleString(); $('#rangeContext').textContent = activeRangeLabel(range);
+    $('#directionMode').value = state.direction;
+    $$('.direction-button').forEach((button) => button.classList.toggle('active', button.dataset.direction === state.direction));
+    $$('.range-pill').forEach((button) => button.classList.toggle('active', button.dataset.range === state.rangePreset));
+    $('#rangeCustom').classList.toggle('hidden', state.rangePreset !== 'custom');
+    const spark = $('#usageSpark'), values = rows.map((row) => state.direction === 'upload' ? row.upTotal : state.direction === 'download' ? row.downTotal : row.combinedTotal).filter(Number.isFinite).slice(-50);
+    if (values.length > 1) {
+      const max = Math.max(...values) || 1, coords = values.map((value, index) => `${index / (values.length - 1) * 100},${23 - value / max * 20}`).join(' ');
+      spark.innerHTML = `<svg viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="${coords}" fill="none" stroke="#57e3a3" stroke-width="1.4" vector-effect="non-scaling-stroke"/><polyline points="0,24 ${coords} 100,24" fill="#57e3a3" opacity=".2"/></svg>`;
+    } else spark.replaceChildren();
+    renderDirectionalTotals(range);
+  }
+  function renderDirectionalTotals(range) {
+    const hasDown = Boolean(state.download), hasUp = Boolean(state.upload);
+    $('#directionTotals').classList.toggle('hidden', !hasData());
+    const down = statsForDirection('download', range), up = statsForDirection('upload', range), combined = statsForDirection('combined', range);
+    $('#downloadConsumedValue').textContent = hasDown ? formatUsage(down.usageBits) : 'Not loaded';
+    $('#uploadConsumedValue').textContent = hasUp ? formatUsage(up.usageBits) : 'Not loaded';
+    $('#totalConsumedValue').textContent = formatUsage(combined.usageBits);
+    const share = down.usageBits > 0 ? up.usageBits / down.usageBits * 100 : up.usageBits > 0 ? Infinity : 0;
+    $('#asymmetryValue').textContent = !hasUp ? '—' : Number.isFinite(share) ? `${share.toFixed(1)}%` : '∞';
+    $('#downloadConsumedCard').classList.toggle('is-empty', !hasDown); $('#uploadConsumedCard').classList.toggle('is-empty', !hasUp);
+    $('#asymmetryContext').textContent = hasUp && hasDown ? 'Upload ÷ Download usage' : 'Load both directions';
+  }
+  function renderSamePeriod(range) {
+    const grid = $('#samePeriodGrid'), empty = $('#samePeriodEmpty');
+    if (!state.download || !state.upload) {
+      grid.replaceChildren(); empty.classList.remove('hidden'); return;
+    }
+    empty.classList.add('hidden');
+    const down = statsForDirection('download', range), up = statsForDirection('upload', range);
+    const share = down.usageBits + up.usageBits ? up.usageBits / (down.usageBits + up.usageBits) * 100 : 0;
+    const items = [
+      { label: 'Data consumed', down: formatUsage(down.usageBits), up: formatUsage(up.usageBits), note: `${formatUsage(down.usageBits + up.usageBits)} total` },
+      { label: 'Time-weighted average', down: formatRate(down.avgBps), up: formatRate(up.avgBps), note: 'Download / Upload' },
+      { label: 'Sampled peak', down: formatRate(down.peakBps), up: formatRate(up.peakBps), note: 'Download / Upload' },
+      { label: '95th percentile', down: formatRate(down.p95Bps), up: formatRate(up.p95Bps), note: 'Download / Upload' },
+      { label: 'Traffic share', down: `${(100 - share).toFixed(1)}%`, up: `${share.toFixed(1)}%`, note: 'Download share / Upload share' }
+    ];
+    grid.innerHTML = items.map((item) => `<div class="same-period-cell"><span>${escapeHtml(item.label)}</span><strong>↓ ${escapeHtml(item.down)}</strong><strong>↑ ${escapeHtml(item.up)}</strong><small>${escapeHtml(item.note)}</small></div>`).join('');
+  }
+  function getCompareRange(range) {
+    const duration = Math.max(1, range.end - range.start);
+    if (state.compareMode === 'custom' && state.customCompare) return state.customCompare;
+    if (state.compareMode === 'previous-day') return { start: range.start - 86400000, end: range.end - 86400000 };
+    return { start: range.start - duration, end: range.start };
+  }
+  function compareDelta(current, baseline) {
+    if (!baseline) return { text: 'No baseline', cls: 'neutral' };
+    const pct = ((current - baseline) / Math.abs(baseline)) * 100;
+    if (!Number.isFinite(pct)) return { text: '—', cls: 'neutral' };
+    return { text: `${pct > 0 ? '+' : ''}${pct.toFixed(Math.abs(pct) >= 100 ? 0 : 1)}%`, cls: pct > .05 ? 'positive' : pct < -.05 ? 'negative' : 'neutral' };
+  }
+  function renderPeriodComparison(range) {
+    const other = getCompareRange(range), first = statsForDirection(state.direction === 'upload' ? 'upload' : state.direction === 'download' ? 'download' : 'combined', range);
+    const second = statsForDirection(state.direction === 'upload' ? 'upload' : state.direction === 'download' ? 'download' : 'combined', other);
+    $('#periodALabel').textContent = `${prettyDate(range.start)} – ${prettyDate(range.end)}`;
+    $('#periodBLabel').textContent = `${prettyDate(other.start)} – ${prettyDate(other.end)}`;
+    $('#periodBTitle').textContent = state.compareMode === 'previous-day' ? 'Same time previous day' : state.compareMode === 'custom' ? 'Custom period' : 'Previous period';
+    const data = [
+      { label: 'Data consumed', a: first.usageBits, b: second.usageBits, fmt: formatUsage },
+      { label: 'Average throughput', a: first.avgBps, b: second.avgBps, fmt: formatRate },
+      { label: 'Sampled peak', a: first.peakBps, b: second.peakBps, fmt: formatRate },
+      { label: '95th percentile', a: first.p95Bps, b: second.p95Bps, fmt: formatRate }
+    ];
+    const hasA = first.coverageSeconds > 0, hasB = second.coverageSeconds > 0;
+    $('#comparisonGrid').innerHTML = data.map((item) => {
+      const delta = hasA && hasB ? compareDelta(item.a, item.b) : { text: 'No data in period', cls: 'neutral' };
+      return `<div class="comparison-cell"><div class="comparison-label">${escapeHtml(item.label)}</div><div class="comparison-values"><strong>${hasA ? escapeHtml(item.fmt(item.a)) : 'No data'}</strong><span class="comparison-arrow">vs</span><strong>${hasB ? escapeHtml(item.fmt(item.b)) : 'No data'}</strong></div><div class="comparison-delta ${delta.cls}">${escapeHtml(delta.text)}</div></div>`;
+    }).join('');
+  }
+
   function renderLinkCards(range) {
-    const container = $('#linkCards'); container.replaceChildren();
-    const totalBits = integrate(-1, range.start, range.end);
-    dataset.links.forEach((link, index) => {
-      const bits = integrate(index, range.start, range.end);
-      const rows = rowsInRange(range.start, range.end);
-      const rates = rows.map((r) => r.values[index]).filter(Number.isFinite);
-      const coveredSeconds = Math.max(0, (Math.min(range.end, dataset.maxTime) - Math.max(range.start, dataset.minTime)) / 1000);
-      const average = coveredSeconds > 0 ? bits / coveredSeconds : (rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0);
-      const peak = rates.reduce((highest, rate) => Math.max(highest, rate), 0);
-      const p95 = percentile(rates, .95);
-      const share = totalBits > 0 ? Math.max(0, Math.min(100, bits / totalBits * 100)) : 0;
+    const container = $('#linkCards'), links = workspaceLinks(); container.replaceChildren();
+    $('#linkBreakdownCaption').textContent = `Per-link download, upload and total · ${activeRangeLabel(range)}`;
+    if (!links.length) { container.innerHTML = '<div class="empty-card">Import a CSV to see per-link usage and utilization.</div>'; return; }
+    const totals = statsForDirection('combined', range);
+    const union = C.makeTimeline(state.download, state.upload, links);
+    links.forEach((link, index) => {
+      const down = link.downloadIndex >= 0 ? C.statsForDataset(state.download, link.downloadIndex, range.start, range.end) : null;
+      const up = link.uploadIndex >= 0 ? C.statsForDataset(state.upload, link.uploadIndex, range.start, range.end) : null;
+      const downBits = down?.usageBits || 0, upBits = up?.usageBits || 0, bits = downBits + upBits;
+      const rates = union.filter((row) => row.t >= range.start && row.t <= range.end).map((row) => row.combinedLinks[index]).filter(Number.isFinite);
+      const intervals = C.coverageIntervals(state.download?.rows || [], (row) => link.downloadIndex >= 0 ? row.values[link.downloadIndex] : null, range.start, range.end)
+        .concat(C.coverageIntervals(state.upload?.rows || [], (row) => link.uploadIndex >= 0 ? row.values[link.uploadIndex] : null, range.start, range.end));
+      const merged = [];
+      intervals.sort((a, b) => a[0] - b[0]).forEach(([start, end]) => {
+        const last = merged[merged.length - 1];
+        if (last && start <= last[1]) last[1] = Math.max(last[1], end); else merged.push([start, end]);
+      });
+      const totalCovered = merged.reduce((sum, interval) => sum + interval[1] - interval[0], 0) / 1000;
+      const peak = rates.length ? Math.max(...rates) : 0, p95 = C.percentile(rates, .95), avg = totalCovered ? bits / totalCovered : 0;
+      const share = totals.usageBits ? Math.max(0, Math.min(100, bits / totals.usageBits * 100)) : 0;
+      const cap = Number(state.capacities[link.key]) || 0, utilization = cap > 0 ? peak / (cap * 1e6) * 100 : null;
+      const unmatched = !link.matched ? '<span class="link-card-tag unmatched-tag">ONE-SIDED</span>' : '<span class="link-card-tag">MATCHED</span>';
       const card = document.createElement('article'); card.className = 'link-card';
-      card.innerHTML = `<div class="link-card-head"><span class="link-card-color" style="--link-color:${link.color}"></span><span>${escapeHtml(link.name)}</span><span class="link-card-tag">LINK ${String(index + 1).padStart(2, '0')}</span></div><div class="link-card-usage">${escapeHtml(formatUsage(bits))}</div><div class="link-stat-grid"><div><span>AVERAGE</span><strong>${escapeHtml(formatRate(average))}</strong></div><div><span>PEAK</span><strong>${escapeHtml(formatRate(peak))}</strong></div><div><span>P95</span><strong>${escapeHtml(formatRate(p95))}</strong></div></div><div class="link-share-row"><span>${share.toFixed(1)}% of combined</span><span>estimated</span></div><div class="share-bar"><span style="width:${share}%;background:${link.color}"></span></div>`;
+      card.innerHTML = `<div class="link-card-head"><span class="link-card-color" style="--link-color:${link.color}"></span><span class="link-card-name">${escapeHtml(link.name)}</span>${unmatched}</div>
+        <div class="link-card-usage">${escapeHtml(formatUsage(bits))}<span> total</span></div>
+        <div class="direction-usage"><span>↓ ${escapeHtml(link.downloadIndex >= 0 ? formatUsage(downBits) : '—')}</span><span>↑ ${escapeHtml(link.uploadIndex >= 0 ? formatUsage(upBits) : '—')}</span></div>
+        <div class="link-stat-grid"><div><span>AVG</span><strong>${escapeHtml(formatRate(avg))}</strong></div><div><span>PEAK</span><strong>${escapeHtml(formatRate(peak))}</strong></div><div><span>P95</span><strong>${escapeHtml(formatRate(p95))}</strong></div></div>
+        <div class="link-share-row"><span>${share.toFixed(1)}% of total usage</span><span>${utilization === null ? 'capacity unset' : `${utilization.toFixed(1)}% utilized`}</span></div><div class="share-bar"><span style="width:${share}%;--link-color:${link.color}"></span></div>
+        <label class="capacity-control">Capacity <span><input type="number" min="0" step="0.1" inputmode="decimal" data-capacity="${escapeHtml(link.key)}" value="${cap || ''}" placeholder="Mbps"><small>Mbps</small></span></label>`;
       container.appendChild(card);
     });
   }
-  function compareDelta(a, b) {
-    if (!b) return { text: 'No baseline', cls: 'neutral' };
-    const pct = ((a - b) / Math.abs(b)) * 100;
-    if (!Number.isFinite(pct)) return { text: '—', cls: 'neutral' };
-    const sign = pct > 0 ? '+' : '';
-    return { text: `${sign}${pct.toFixed(Math.abs(pct) >= 100 ? 0 : 1)}%`, cls: pct > .05 ? 'positive' : pct < -.05 ? 'negative' : 'neutral' };
+
+  function thresholdAccessor(target) {
+    return target === 'download' ? (row) => row.downTotal : target === 'upload' ? (row) => row.upTotal : (row) => row.combinedTotal;
   }
-  function getCompareRange(range) {
-    if (compareMode === 'custom' && customCompare) return customCompare;
-    const duration = Math.max(1, range.end - range.start);
-    if (compareMode === 'previous-day') return { start: range.start - 86400000, end: range.end - 86400000 };
-    return { start: range.start - duration, end: range.start };
+  function renderThreshold(range) {
+    $('#thresholdInput').value = String(state.thresholdMbps);
+    $('#thresholdTarget').value = state.thresholdTarget;
+    const rows = rowsInRange(rowsForThreshold(state.thresholdTarget), range), threshold = state.thresholdMbps * 1e6;
+    const accessor = thresholdAccessor(state.thresholdTarget);
+    const stats = state.thresholdTarget === 'download' ? statsForDirection('download', range)
+      : state.thresholdTarget === 'upload' ? statsForDirection('upload', range) : statsForDirection('combined', range);
+    const result = C.thresholdUsage(rowsForThreshold(state.thresholdTarget), accessor, threshold, range.start, range.end);
+    $('#thresholdPeak').textContent = formatRate(stats.peakBps);
+    $('#thresholdPeakAbove').textContent = result.peakAboveBps ? formatRate(result.peakAboveBps) : '—';
+    $('#thresholdVolume').textContent = formatUsage(result.volumeBits);
+    $('#breachCount').textContent = `${result.intervals.length} ${result.intervals.length === 1 ? 'interval' : 'intervals'}`;
+    const list = $('#breachList');
+    list.innerHTML = result.intervals.length ? result.intervals.map((item) => `<li><time>${escapeHtml(prettyDate(item.start))} → ${escapeHtml(prettyDate(item.end))}</time><span>${escapeHtml(shortDuration(item.end - item.start))}</span><strong>${escapeHtml(formatUsage(item.volumeBits))}</strong></li>`).join('') : '<li class="breach-empty">No above-threshold interval in this range.</li>';
+    $('#thresholdTargetCaption').textContent = `${state.thresholdMbps} Mbps · ${state.thresholdTarget} · full rate counted during breach`;
   }
-  function renderComparison(range) {
-    const bRange = getCompareRange(range);
-    const a = periodMetrics(range.start, range.end), b = periodMetrics(bRange.start, bRange.end);
-    $('#periodALabel').textContent = timeCoverageLabel(range.start, range.end);
-    $('#periodBLabel').textContent = timeCoverageLabel(bRange.start, bRange.end);
-    $('#periodBTitle').textContent = compareMode === 'previous-day' ? 'Same time previous day' : compareMode === 'custom' ? 'Custom period' : 'Previous period';
-    const metrics = [
-      { label: 'Data consumed', av: a.usageBits, bv: b.usageBits, fmt: formatUsage },
-      { label: 'Average throughput', av: a.avgBps, bv: b.avgBps, fmt: formatRate },
-      { label: 'Peak throughput', av: a.peakBps, bv: b.peakBps, fmt: formatRate },
-      { label: '95th percentile', av: a.p95Bps, bv: b.p95Bps, fmt: formatRate }
-    ];
-    const hasA = a.rows.length > 0, hasB = b.rows.length > 0;
-    $('#comparisonGrid').innerHTML = metrics.map((item) => {
-      const delta = hasA && hasB ? compareDelta(item.av, item.bv) : { text: 'No data in period', cls: 'neutral' };
-      return `<div class="comparison-cell"><div class="comparison-label">${item.label}</div><div class="comparison-values"><strong>${escapeHtml(hasA ? item.fmt(item.av) : 'No data')}</strong><span class="comparison-arrow">←</span><strong>${escapeHtml(hasB ? item.fmt(item.bv) : 'No data')}</strong></div><div class="comparison-delta ${delta.cls}"><span>${delta.cls === 'positive' ? '↗' : delta.cls === 'negative' ? '↘' : '·'}</span>${escapeHtml(delta.text)} <span style="color:#646c75">vs prior</span></div></div>`;
-    }).join('');
-  }
-  function getTableRows(range) {
-    const q = $('#tableSearch').value.trim().toLowerCase();
-    return rowsInRange(range.start, range.end).filter((row) => !q || row.timestamp.toLowerCase().includes(q) || row.raw.some((v) => v.toLowerCase().includes(q)));
+
+  function explorerRows(range, searchFiltered = true) {
+    const q = searchFiltered ? $('#tableSearch').value.trim().toLocaleLowerCase() : '';
+    const links = workspaceLinks(), downByTime = new Map(), upByTime = new Map();
+    for (const [dataset, map] of [[state.download, downByTime], [state.upload, upByTime]]) {
+      for (const source of dataset?.rows || []) {
+        if (!map.has(source.t)) map.set(source.t, []);
+        map.get(source.t).push(source);
+      }
+    }
+    const samples = [];
+    for (const merged of commonRows()) {
+      const downSources = downByTime.get(merged.t) || [], upSources = upByTime.get(merged.t) || [];
+      const slots = Math.max(1, downSources.length, upSources.length);
+      for (let slot = 0; slot < slots; slot++) {
+        const downSource = downSources[slot] || null, upSource = upSources[slot] || null;
+        const row = { ...merged };
+        if (downSource) {
+          row.downLinks = links.map((link) => link.downloadIndex >= 0 ? downSource.values[link.downloadIndex] : null);
+          row.downRaw = downSource.raw; row.downTotal = downSource.combined;
+          row.downloadTimestamp = downSource.timestamp; row.downExact = true;
+        }
+        if (upSource) {
+          row.upLinks = links.map((link) => link.uploadIndex >= 0 ? upSource.values[link.uploadIndex] : null);
+          row.upRaw = upSource.raw; row.upTotal = upSource.combined;
+          row.uploadTimestamp = upSource.timestamp; row.upExact = true;
+        }
+        row.combinedLinks = row.downLinks.map((value, index) => {
+          const other = row.upLinks[index];
+          if (state.download && state.upload && links[index].matched && !merged.combinedComplete) return null;
+          return Number.isFinite(value) && Number.isFinite(other) ? value + other : Number.isFinite(value) ? value : other;
+        });
+        if (row.combinedComplete) row.combinedTotal = C.sumFinite(row.combinedLinks);
+        row.timestamp = downSource?.timestamp || upSource?.timestamp || merged.timestamp;
+        samples.push(row);
+      }
+    }
+    return samples.filter((row) => row.t >= range.start && row.t <= range.end).filter((row) => {
+      if (!q) return true;
+      const values = [new Date(row.t).toLocaleString(), row.timestamp, ...(row.downRaw || []), ...(row.upRaw || []), ...row.downLinks, ...row.upLinks, ...row.combinedLinks];
+      return values.some((value) => String(value ?? '').toLocaleLowerCase().includes(q));
+    });
   }
   function renderTable(range) {
-    const rows = getTableRows(range);
-    visibleRows = rows;
+    const links = workspaceLinks(), rows = explorerRows(range), reversed = rows.slice().reverse();
     const head = $('#tableHead'), body = $('#tableBody');
-    head.innerHTML = `<tr><th>Timestamp</th>${dataset.links.map((l) => `<th class="table-link-head" style="--table-color:${l.color}">${escapeHtml(l.name)} · RATE</th>`).join('')}<th>Combined</th></tr>`;
-    const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
-    tablePage = Math.max(0, Math.min(tablePage, pageCount - 1));
-    const pageRows = rows.slice().reverse().slice(tablePage * PAGE_SIZE, (tablePage + 1) * PAGE_SIZE);
-    body.innerHTML = pageRows.map((row) => `<tr><td>${escapeHtml(preciseDate(row.t))}</td>${dataset.links.map((link, i) => `<td>${escapeHtml(row.raw[i] || '—')}</td>`).join('')}<td>${escapeHtml(formatRate(row.combined || 0))}</td></tr>`).join('');
+    head.innerHTML = `<tr><th>Timestamp</th><th>Download total (bps)</th><th>Upload total (bps)</th><th>Combined total (bps)</th>${links.map((link) => `<th class="table-link-head" style="--table-color:${link.color}">${escapeHtml(link.name)} ↓ raw / bps</th><th class="table-link-head" style="--table-color:${link.color}">${escapeHtml(link.name)} ↑ raw / bps</th><th class="table-link-head" style="--table-color:${link.color}">${escapeHtml(link.name)} total bps</th>`).join('')}</tr>`;
+    const pageCount = Math.max(1, Math.ceil(reversed.length / PAGE_SIZE)); state.tablePage = Math.max(0, Math.min(state.tablePage, pageCount - 1));
+    const page = reversed.slice(state.tablePage * PAGE_SIZE, (state.tablePage + 1) * PAGE_SIZE);
+    body.innerHTML = page.map((row) => `<tr><td>${escapeHtml(prettyDate(row.t, true))}</td><td>${escapeHtml(finiteText(row.downTotal))}</td><td>${escapeHtml(finiteText(row.upTotal))}</td><td>${escapeHtml(finiteText(row.combinedTotal))}</td>${links.map((link, index) => {
+      const downRaw = row.downRaw && link.downloadIndex >= 0 ? row.downRaw[link.downloadIndex] : '';
+      const upRaw = row.upRaw && link.uploadIndex >= 0 ? row.upRaw[link.uploadIndex] : '';
+      return `<td>${escapeHtml(downRaw || (Number.isFinite(row.downLinks[index]) ? 'estimated' : '—'))}<br><small>${escapeHtml(finiteText(row.downLinks[index]))}</small></td><td>${escapeHtml(upRaw || (Number.isFinite(row.upLinks[index]) ? 'estimated' : '—'))}<br><small>${escapeHtml(finiteText(row.upLinks[index]))}</small></td><td>${escapeHtml(finiteText(row.combinedLinks[index]))}</td>`;
+    }).join('')}</tr>`).join('');
     $('#emptyTable').classList.toggle('hidden', rows.length > 0);
-    $('#tableCount').textContent = `${rows.length.toLocaleString()} filtered samples`;
-    $('#tableSummary').textContent = `${rows.length.toLocaleString()} timestamp-level readings · newest first`;
-    $('#pageLabel').textContent = `${tablePage + 1} / ${pageCount}`;
-    $('#prevPage').disabled = tablePage <= 0;
-    $('#nextPage').disabled = tablePage >= pageCount - 1;
+    $('#tableCount').textContent = `${rows.length.toLocaleString()} samples`;
+    $('#tableSummary').textContent = 'Every original source sample is retained, including duplicate timestamps; opposite-direction estimates are interpolated only within coverage.';
+    $('#pageLabel').textContent = `${state.tablePage + 1} / ${pageCount}`;
+    $('#prevPage').disabled = state.tablePage <= 0; $('#nextPage').disabled = state.tablePage >= pageCount - 1;
   }
-  function renderDashboard() {
-    if (!dataset) return;
-    updateDatasetHeader();
-    const range = getRange();
-    const rows = rowsInRange(range.start, range.end);
-    renderMetrics(range, rows);
-    renderLegend();
-    renderChart(range, rows);
-    renderLinkCards(range);
-    renderComparison(range);
-    renderTable(range);
+  function finiteText(value) { return Number.isFinite(value) ? value.toFixed(2) : '—'; }
+  function exportCsv(searchFiltered) {
+    if (!hasData()) { showToast('Import a CSV before exporting.'); return; }
+    const range = getRange(), rows = explorerRows(range, searchFiltered), links = workspaceLinks();
+    const header = ['Timestamp', 'Download original timestamp', 'Upload original timestamp', 'Download exact source row', 'Upload exact source row', 'Download total (bps; estimate between samples)', 'Upload total (bps; estimate between samples)', 'Combined total (bps; estimate between samples)'];
+    links.forEach((link) => header.push(`${link.name} Download raw`, `${link.name} Download bps estimate`, `${link.name} Upload raw`, `${link.name} Upload bps estimate`, `${link.name} Combined bps estimate`));
+    const body = rows.map((row) => {
+      const values = [new Date(row.t).toISOString(), row.downloadTimestamp || '', row.uploadTimestamp || '', row.downExact ? 'yes' : 'no', row.upExact ? 'yes' : 'no', finiteText(row.downTotal), finiteText(row.upTotal), finiteText(row.combinedTotal)];
+      links.forEach((link, index) => {
+        values.push(row.downRaw && link.downloadIndex >= 0 ? row.downRaw[link.downloadIndex] : '', finiteText(row.downLinks[index]), row.upRaw && link.uploadIndex >= 0 ? row.upRaw[link.uploadIndex] : '', finiteText(row.upLinks[index]), finiteText(row.combinedLinks[index]));
+      });
+      return values;
+    });
+    const content = '\uFEFF' + [header, ...body].map((row) => row.map(csvEscape).join(',')).join('\r\n');
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' }), url = URL.createObjectURL(blob), anchor = document.createElement('a');
+    anchor.href = url; anchor.download = `linkpulse-${state.direction}-${new Date(range.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${rows.length.toLocaleString()} ${searchFiltered ? 'search-matched' : 'range'} timestamps.`);
   }
+  function exportPng() {
+    if (!hasData()) { showToast('Import a CSV before exporting a chart.'); return; }
+    const range = getRange(), rows = rowsInRange(rowsForDirection(state.direction === 'compare' ? 'compare' : state.direction), range), series = state.chartView === 'combined' && state.direction !== 'compare' ? seriesForView().slice(0, 1) : seriesForView();
+    const canvas = document.createElement('canvas'); canvas.style.cssText = 'position:fixed;left:-10000px;top:0;width:1400px;height:560px'; document.body.appendChild(canvas);
+    const threshold = chartThresholdVisible() ? state.thresholdMbps * 1e6 : null;
+    drawCanvas(canvas, series, rows, range, true, threshold);
+    canvas.toBlob((blob) => {
+      if (!blob) { canvas.remove(); showToast('Chart image could not be created.'); return; }
+      const url = URL.createObjectURL(blob), anchor = document.createElement('a');
+      anchor.href = url; anchor.download = `linkpulse-${state.direction}-chart.png`; document.body.appendChild(anchor); anchor.click(); anchor.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000); canvas.remove(); showToast('Chart PNG exported.');
+    }, 'image/png');
+  }
+
   function updateRangeInputs() {
     const range = getRange();
-    $('#rangeStart').value = localInputDate(range.start);
-    $('#rangeEnd').value = localInputDate(range.end);
+    $('#rangeStart').value = localInputDate(range.start); $('#rangeEnd').value = localInputDate(range.end);
   }
-  function exportCsv(searchFiltered = false) {
-    if (!dataset) return;
+  function renderDashboard() {
+    const links = workspaceLinks();
+    updateDatasetHeader(links); syncPreferences();
     const range = getRange();
-    const rows = searchFiltered ? getTableRows(range) : rowsInRange(range.start, range.end);
-    const header = ['Timestamp', ...dataset.links.flatMap((link) => [`${link.name} (original)`, `${link.name} (bits/s)`]), 'Combined (bits/s)'];
-    const body = rows.map((row) => [row.timestamp, ...dataset.links.flatMap((_, i) => [row.raw[i], Number.isFinite(row.values[i]) ? row.values[i].toFixed(2) : '']), Number.isFinite(row.combined) ? row.combined.toFixed(2) : '']);
-    const content = '\uFEFF' + [header, ...body].map((r) => r.map(csvEscape).join(',')).join('\r\n');
-    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const anchor = document.createElement('a');
-    anchor.href = url; anchor.download = `linkpulse-${new Date(range.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')}-to-${new Date(range.end).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
-    document.body.appendChild(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
-    showToast(`Exported ${rows.length.toLocaleString()} ${searchFiltered ? 'search-matched' : 'range'} samples.`);
+    renderMetrics(range); renderSamePeriod(range); renderChart(range); renderLinkCards(range); renderPeriodComparison(range); renderThreshold(range); renderTable(range);
+    $('#compareMode').value = state.compareMode;
+    $('#compareCustom').classList.toggle('hidden', state.compareMode !== 'custom');
+    $('#compareStart').value = state.customCompare ? localInputDate(state.customCompare.start) : '';
+    $('#compareEnd').value = state.customCompare ? localInputDate(state.customCompare.end) : '';
+    $('#chartModeGroup').classList.toggle('hidden', state.direction === 'compare');
+    $('#uploadEmptyChip').classList.toggle('hidden', Boolean(state.upload));
+    if (!state.customRange) updateRangeInputs();
+    state.selectedLinks = new Set([...state.selectedLinks].filter((key) => links.some((link) => link.key === key)));
   }
-  function handleCsvImport(file) {
+
+  function importFile(file, direction) {
     if (!file) return;
     const reader = new FileReader();
     reader.onerror = () => showToast('Could not read that file. Please try another CSV.');
     reader.onload = () => {
       try {
-        dataset = buildDataset(String(reader.result || ''), file.name);
-        selectedLinks = new Set(dataset.links.map((_, i) => i));
-        rangePreset = '3h'; customRange = null; tablePage = 0; $('#tableSearch').value = '';
-        saveWorkspace(dataset);
-        renderDashboard(); updateRangeInputs();
+        const dataset = C.buildDataset(String(reader.result || ''), file.name);
+        const oldKeys = new Set(workspaceLinks().map((link) => link.key));
+        state[direction] = dataset;
+        workspaceLinks().forEach((link) => { if (!oldKeys.has(link.key)) state.selectedLinks.add(link.key); });
+        if (!state.selectedLinks.size) workspaceLinks().forEach((link) => state.selectedLinks.add(link.key));
+        state.rangePreset = '3h'; state.customRange = null; state.tablePage = 0; $('#tableSearch').value = '';
+        persistNow(); renderDashboard();
         const notes = [];
-        if (dataset.invalidTimes) notes.push(`${dataset.invalidTimes} rows skipped (unreadable timestamps)`);
-        if (dataset.invalidRates) notes.push(`${dataset.invalidRates} cells could not be parsed`);
-        if (dataset.bareRates) notes.push(`${dataset.bareRates} values without units interpreted as b/s`);
-        showToast(`Loaded ${dataset.rows.length.toLocaleString()} samples across ${dataset.links.length} links${notes.length ? ` · ${notes.join(' · ')}` : ''}.`);
+        if (dataset.invalidTimes) notes.push(`${dataset.invalidTimes} unreadable timestamps skipped`);
+        if (dataset.invalidRates) notes.push(`${dataset.invalidRates} unparsed rate cells`);
+        if (dataset.bareRates) notes.push(`${dataset.bareRates} bare values treated as b/s`);
+        showToast(`Loaded ${direction} · ${dataset.rows.length.toLocaleString()} samples across ${dataset.links.length} links${notes.length ? ` · ${notes.join(' · ')}` : ''}.`);
       } catch (error) { showToast(error.message || 'Could not parse this CSV.'); }
     };
     reader.readAsText(file);
   }
-  function setPreset(value) {
-    rangePreset = value;
-    if (value === 'custom') {
-      $('#rangeCustom').classList.remove('hidden');
-      updateRangeInputs();
-    } else {
-      $('#rangeCustom').classList.add('hidden');
-      customRange = null;
-    }
-    $$('.range-pill').forEach((button) => button.classList.toggle('active', button.dataset.range === value));
-    tablePage = 0;
-    renderDashboard();
+  function setDirection(value) {
+    if (!['download', 'upload', 'combined', 'compare'].includes(value)) return;
+    state.direction = value; state.tablePage = 0; persistNow(); renderDashboard();
   }
-  function onResize() {
-    if (!dataset) return;
-    const range = getRange();
-    renderChart(range, rowsInRange(range.start, range.end));
+  function setRange(value) {
+    state.rangePreset = value;
+    if (value === 'custom') { state.customRange = getRange(); $('#rangeCustom').classList.remove('hidden'); updateRangeInputs(); }
+    else { state.customRange = null; $('#rangeCustom').classList.add('hidden'); }
+    state.tablePage = 0; persistNow(); renderDashboard();
   }
+  function clearSlot(direction) {
+    if (!state[direction]) return;
+    state[direction] = null;
+    if (!state.download && !state.upload) state.currentName = 'Current workspace';
+    state.tablePage = 0; persistNow(); renderDashboard(); showToast(`${direction[0].toUpperCase()}${direction.slice(1)} dataset cleared from this browser workspace.`);
+  }
+  function applyThreshold() {
+    const value = Number($('#thresholdInput').value);
+    if (!Number.isFinite(value) || value < 0 || value > 1000000) { showToast('Enter a threshold from 0 to 1,000,000 Mbps.'); return; }
+    state.thresholdMbps = value; state.thresholdTarget = $('#thresholdTarget').value; persistNow(); renderDashboard();
+  }
+  function saveNamedWorkspace() {
+    const name = $('#workspaceLibraryName').value.trim();
+    if (!name) { $('#workspaceLibraryName').focus(); showToast('Enter a name for this local workspace.'); return; }
+    const id = (globalThis.crypto?.randomUUID?.() || `${Date.now()}-${Math.random().toString(16).slice(2)}`);
+    const record = { id, name, download: state.download, upload: state.upload, prefs: currentSnapshot().prefs, updatedAt: new Date().toISOString() };
+    const existing = state.library.findIndex((item) => item.name.toLocaleLowerCase() === name.toLocaleLowerCase());
+    if (existing >= 0) { record.id = state.library[existing].id; state.library[existing] = record; }
+    else state.library.unshift(record);
+    state.currentName = name; persistNow(); renderDashboard(); $('#workspaceSelect').value = record.id;
+    showToast(`Saved “${name}” locally in this browser.`);
+  }
+  function loadNamedWorkspace() {
+    const item = state.library.find((record) => record.id === $('#workspaceSelect').value);
+    if (!item) { showToast('Choose a saved workspace first.'); return; }
+    state.download = safeDataset(item.download); state.upload = safeDataset(item.upload); state.currentName = item.name;
+    if (item.prefs) restore({ ...item, library: state.library, currentName: item.name });
+    state.tablePage = 0; persistNow(); renderDashboard(); showToast(`Loaded “${item.name}” from this browser.`);
+  }
+  function deleteNamedWorkspace() {
+    const id = $('#workspaceSelect').value;
+    if (!id) { showToast('Choose a saved workspace first.'); return; }
+    const removed = state.library.find((item) => item.id === id);
+    state.library = state.library.filter((item) => item.id !== id);
+    persistNow(); renderDashboard(); showToast(`Deleted “${removed?.name || 'workspace'}” from this browser.`);
+  }
+  function handleDrop(event, direction) {
+    event.preventDefault(); event.currentTarget.classList.remove('drag-over');
+    const file = event.dataTransfer?.files?.[0];
+    if (file) importFile(file, direction);
+    else showToast('Drop a CSV or TSV file here.');
+  }
+
   function setupEvents() {
-    $('#fileInput').addEventListener('change', (event) => { handleCsvImport(event.target.files?.[0]); event.target.value = ''; });
-    const triggerImport = () => $('#fileInput').click();
-    $('#importButton').addEventListener('click', triggerImport);
-    $('#sidebarImport').addEventListener('click', triggerImport);
+    $('#downloadInput').addEventListener('change', (event) => { importFile(event.target.files?.[0], 'download'); event.target.value = ''; });
+    $('#uploadInput').addEventListener('change', (event) => { importFile(event.target.files?.[0], 'upload'); event.target.value = ''; });
+    $('#downloadImport').addEventListener('click', () => $('#downloadInput').click());
+    $('#uploadImport').addEventListener('click', () => $('#uploadInput').click());
+    $('#downloadClear').addEventListener('click', () => clearSlot('download'));
+    $('#uploadClear').addEventListener('click', () => clearSlot('upload'));
     $('#exportButton').addEventListener('click', () => exportCsv(false));
     $('#exportTableButton').addEventListener('click', () => exportCsv(true));
-    $$('.range-pill').forEach((button) => button.addEventListener('click', () => setPreset(button.dataset.range)));
+    $('#exportPngButton').addEventListener('click', exportPng); $('#printButton').addEventListener('click', () => window.print());
+    $$('.drop-zone').forEach((zone) => {
+      const direction = zone.dataset.dropDirection;
+      zone.addEventListener('dragover', (event) => { event.preventDefault(); zone.classList.add('drag-over'); });
+      zone.addEventListener('dragleave', (event) => { if (!zone.contains(event.relatedTarget)) zone.classList.remove('drag-over'); });
+      zone.addEventListener('drop', (event) => handleDrop(event, direction));
+    });
+    $$('.direction-button').forEach((button) => button.addEventListener('click', () => setDirection(button.dataset.direction)));
+    $('#directionMode').addEventListener('change', (event) => setDirection(event.target.value));
+    $$('.range-pill').forEach((button) => button.addEventListener('click', () => setRange(button.dataset.range)));
     $('#applyRange').addEventListener('click', () => {
       const start = parseInputDate($('#rangeStart')), end = parseInputDate($('#rangeEnd'));
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { showToast('Choose a valid start and end time.'); return; }
-      customRange = { start, end }; rangePreset = 'custom'; tablePage = 0; renderDashboard();
+      state.customRange = { start, end }; state.rangePreset = 'custom'; state.tablePage = 0; persistNow(); renderDashboard();
     });
+    $$('.view-button').forEach((button) => button.addEventListener('click', () => { state.chartView = button.dataset.view; persistNow(); renderDashboard(); }));
     $('#compareMode').addEventListener('change', (event) => {
-      compareMode = event.target.value;
-      $('#compareCustom').classList.toggle('hidden', compareMode !== 'custom');
-      const r = getRange();
-      if (compareMode === 'custom') {
-        const duration = Math.max(1, r.end - r.start);
-        $('#compareStart').value = localInputDate(Math.max(dataset.minTime, r.start - duration));
-        $('#compareEnd').value = localInputDate(Math.max(dataset.minTime, r.start));
-        customCompare = { start: parseInputDate($('#compareStart')), end: parseInputDate($('#compareEnd')) };
+      state.compareMode = event.target.value;
+      if (state.compareMode === 'custom') {
+        const range = getRange(), duration = Math.max(1, range.end - range.start);
+        state.customCompare = { start: range.start - duration, end: range.start };
       }
-      renderComparison(r);
+      persistNow(); renderDashboard();
     });
     $('#applyCompare').addEventListener('click', () => {
       const start = parseInputDate($('#compareStart')), end = parseInputDate($('#compareEnd'));
       if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { showToast('Choose a valid comparison start and end.'); return; }
-      customCompare = { start, end }; renderComparison(getRange());
+      state.customCompare = { start, end }; state.compareMode = 'custom'; persistNow(); renderDashboard();
     });
-    $('#tableSearch').addEventListener('input', () => { tablePage = 0; renderTable(getRange()); });
-    $('#prevPage').addEventListener('click', () => { tablePage--; renderTable(getRange()); });
-    $('#nextPage').addEventListener('click', () => { tablePage++; renderTable(getRange()); });
-    $$('.view-button').forEach((button) => button.addEventListener('click', () => { chartMode = button.dataset.view; renderDashboard(); }));
+    $('#thresholdApply').addEventListener('click', applyThreshold);
+    $('#thresholdTarget').addEventListener('change', applyThreshold);
+    $('#thresholdInput').addEventListener('keydown', (event) => { if (event.key === 'Enter') applyThreshold(); });
+    $('#tableSearch').addEventListener('input', () => { state.tablePage = 0; renderTable(getRange()); });
+    $('#prevPage').addEventListener('click', () => { state.tablePage--; renderTable(getRange()); });
+    $('#nextPage').addEventListener('click', () => { state.tablePage++; renderTable(getRange()); });
+    $('#linkCards').addEventListener('change', (event) => {
+      const input = event.target.closest('[data-capacity]'); if (!input) return;
+      const key = input.dataset.capacity, value = Number(input.value);
+      if (!input.value || !Number.isFinite(value) || value <= 0) delete state.capacities[key]; else state.capacities[key] = value;
+      persistNow(); renderLinkCards(getRange());
+    });
+    $('#saveWorkspaceButton').addEventListener('click', saveNamedWorkspace);
+    $('#loadWorkspaceButton').addEventListener('click', loadNamedWorkspace);
+    $('#deleteWorkspaceButton').addEventListener('click', deleteNamedWorkspace);
+    $('#workspaceSelect').addEventListener('change', (event) => { $('#loadWorkspaceButton').disabled = !event.target.value; $('#deleteWorkspaceButton').disabled = !event.target.value; });
+    $('#themeToggle').addEventListener('click', () => { state.theme = state.theme === 'dark' ? 'light' : 'dark'; persistNow(); syncPreferences(); renderDashboard(); });
+    $('#compactToggle').addEventListener('click', () => { state.compact = !state.compact; persistNow(); syncPreferences(); });
     $$('.nav-item').forEach((button) => button.addEventListener('click', () => {
       document.getElementById(button.dataset.scroll)?.scrollIntoView({ behavior: 'smooth' });
       $$('.nav-item').forEach((item) => item.classList.toggle('active', item === button));
     }));
-    const showHelp = () => $('#helpModal').classList.remove('hidden');
-    const hideHelp = () => $('#helpModal').classList.add('hidden');
+    const showHelp = () => $('#helpModal').classList.remove('hidden'), hideHelp = () => $('#helpModal').classList.add('hidden');
     $('#helpButton').addEventListener('click', showHelp); $('#closeHelp').addEventListener('click', hideHelp); $('#closeHelpFooter').addEventListener('click', hideHelp);
     $('#helpModal').addEventListener('click', (event) => { if (event.target === $('#helpModal')) hideHelp(); });
-    window.addEventListener('resize', () => { clearTimeout(window.__lpResize); window.__lpResize = setTimeout(onResize, 100); });
+    window.addEventListener('keydown', (event) => {
+      const target = event.target;
+      if (target && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName))) return;
+      if (event.key === 'Escape') { hideHelp(); return; }
+      if (event.key === '?' || (event.shiftKey && event.key === '/')) { showHelp(); event.preventDefault(); return; }
+      const key = event.key.toLowerCase();
+      const directions = { d: 'download', u: 'upload', c: 'combined', x: 'compare' };
+      if (directions[key]) { setDirection(directions[key]); return; }
+      const ranges = { '1': '3m', '2': '15m', '3': '1h', '4': '3h', '5': '24h', '6': 'all' };
+      if (ranges[key]) setRange(ranges[key]);
+    });
+    window.addEventListener('resize', () => { clearTimeout(window.__lpResize); window.__lpResize = setTimeout(() => renderChart(getRange()), 120); });
   }
+
   async function initialize() {
     db = await openDatabase();
-    const saved = await loadWorkspace();
-    if (saved && Array.isArray(saved.rows) && saved.rows.length && Array.isArray(saved.links)) dataset = saved;
-    else if (window.DEMO_CSV) {
-      try { dataset = buildDataset(window.DEMO_CSV, 'Downloadperlink_Kopa,MTNandStarlink-data-as-joinbyfield-2026-12-0311_32_47.csv'); saveWorkspace(dataset); }
-      catch (error) { showToast(error.message || 'The example CSV could not be parsed.'); }
-    }
-    if (!dataset) {
-      dataset = { sourceName: 'No CSV loaded', rows: [], links: [], minTime: 0, maxTime: 0 };
-      showToast('Import a CSV to begin analyzing your links.');
-    }
-    selectedLinks = new Set(dataset.links.map((_, i) => i));
-    setupEvents();
-    if (dataset.rows.length) { updateRangeInputs(); renderDashboard(); }
+    const restored = await loadWorkspace();
+    if (restored) { restore(restored); persistNow(); }
+    const links = workspaceLinks();
+    if (!state.selectedLinks.size) links.forEach((link) => state.selectedLinks.add(link.key));
+    setupEvents(); renderDashboard();
+    if (!hasData()) showToast('Import a Download or Upload CSV to begin.');
   }
 
   initialize();

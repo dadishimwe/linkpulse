@@ -4,10 +4,10 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#08090b">
-  <meta name="description" content="Private, local-first bandwidth analytics for multi-link CSVs.">
+  <meta name="description" content="Private, local-first download and upload bandwidth analytics for timestamped CSVs.">
   <title>LinkPulse — Network Traffic</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="demo-data.js" defer></script>
+  <script src="core.js" defer></script>
   <script src="app.js" defer></script>
 </head>
 <body>
@@ -17,26 +17,27 @@
         <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
         <span class="brand-name">link<span>pulse</span></span>
       </a>
-      <div class="topbar-context"><span class="slash">/</span><span>Network analytics</span><span class="context-dot"></span><span id="datasetTopName">Example traffic</span></div>
+      <div class="topbar-context"><span class="slash">/</span><span>Network analytics</span><span class="context-dot"></span><span id="datasetTopName">Current workspace</span></div>
       <div class="topbar-actions">
         <div class="local-badge"><span class="live-dot"></span> LOCAL ONLY</div>
-        <button class="icon-button" id="helpButton" aria-label="About local data" title="About local data">?</button>
-        <button class="avatar" aria-label="LinkPulse workspace">LP</button>
+        <button class="topbar-toggle" id="themeToggle" type="button">Light mode</button>
+        <button class="topbar-toggle" id="compactToggle" type="button" aria-pressed="false">Compact</button>
+        <button class="icon-button" id="helpButton" type="button" aria-label="About local data and keyboard shortcuts" title="About local data · ?">?</button>
       </div>
     </header>
 
     <div class="workspace">
       <aside class="sidebar" aria-label="Dashboard navigation">
         <div class="workspace-label">WORKSPACE</div>
-        <button class="nav-item active" data-scroll="overview"><span class="nav-icon grid-icon"></span>Overview</button>
-        <button class="nav-item" data-scroll="compare"><span class="nav-icon compare-icon"><i></i><i></i></span>Compare periods</button>
-        <button class="nav-item" data-scroll="samples"><span class="nav-icon table-icon"><i></i><i></i><i></i></span>Sample explorer</button>
+        <button class="nav-item active" type="button" data-scroll="overview"><span class="nav-icon grid-icon"></span>Overview</button>
+        <button class="nav-item" type="button" data-scroll="compare"><span class="nav-icon compare-icon"><i></i><i></i></span>Compare periods</button>
+        <button class="nav-item" type="button" data-scroll="thresholds"><span class="nav-icon threshold-icon">⌁</span>Thresholds</button>
+        <button class="nav-item" type="button" data-scroll="samples"><span class="nav-icon table-icon"><i></i><i></i><i></i></span>Sample explorer</button>
         <div class="side-rule"></div>
-        <div class="workspace-label">YOUR LINKS <span id="linkCountSide" class="side-count">3</span></div>
+        <div class="workspace-label">LINKS <span id="linkCountSide" class="side-count">0</span></div>
         <div id="sidebarLinks" class="sidebar-links"></div>
-        <button class="sidebar-add" id="sidebarImport"><span>＋</span> Add a CSV</button>
         <div class="sidebar-spacer"></div>
-        <div class="privacy-card"><div class="privacy-icon">⌑</div><div><strong>Your data stays yours</strong><p>Files are read and analyzed in this browser. Nothing is uploaded.</p></div></div>
+        <div class="privacy-card"><div class="privacy-icon">⌑</div><div><strong>Your data stays yours</strong><p>Imported files and saved workspaces remain in this browser.</p></div></div>
         <div class="sidebar-footer">LINKPULSE <span>·</span> LOCAL ANALYTICS</div>
       </aside>
 
@@ -45,83 +46,138 @@
           <div>
             <div class="eyebrow"><span class="eyebrow-mark"></span> TRAFFIC OVERVIEW</div>
             <h1>Traffic, without the noise.</h1>
-            <p class="subtitle">A clear view of every link, every sample, and every byte.</p>
+            <p class="subtitle">Keep Download and Upload timelines distinct; compare links when you need the full picture.</p>
           </div>
           <div class="heading-actions">
-            <button class="button button-secondary" id="exportButton"><span class="download-icon">↓</span> Export range</button>
-            <button class="button button-primary" id="importButton"><span class="upload-icon">↑</span> Import CSV</button>
+            <button class="button button-secondary" id="printButton" type="button">Print report</button>
+            <button class="button button-secondary" id="exportPngButton" type="button">Chart PNG</button>
+            <button class="button button-secondary" id="exportButton" type="button"><span class="download-icon">↓</span> Export range</button>
           </div>
         </section>
 
-        <section class="dataset-strip" aria-label="Dataset information">
-          <div class="dataset-main"><span class="file-glyph">CSV</span><div><div class="dataset-name" id="datasetName">Example traffic</div><div class="dataset-sub" id="datasetMeta">Loading dataset…</div></div></div>
-          <div class="dataset-coverage"><span class="coverage-pulse"></span><span id="coverageText">—</span></div>
+        <section class="empty-state-banner" id="emptyStateBanner" aria-live="polite">
+          <span class="empty-state-mark">↗</span><div><strong id="emptyStateTitle">Start with a Download or Upload CSV</strong><p id="emptyStateText">Choose either file to begin. LinkPulse reads and stores your data only in this browser.</p></div>
         </section>
 
-        <section class="range-panel" aria-label="Time range controls">
+        <section class="import-grid" aria-label="Download and Upload data files">
+          <article class="import-card download-card">
+            <div class="import-card-head"><span class="direction-mark down-mark">↓</span><div><h2>Download</h2><p>Import or replace this direction independently.</p></div><span class="slot-status" id="downloadSlotStatus">EMPTY</span></div>
+            <div class="drop-zone" data-drop-direction="download" role="group" aria-label="Download CSV drop zone">
+              <div class="file-glyph">CSV</div><div class="file-info"><strong id="downloadFilename">No Download CSV selected</strong><span id="downloadMeta">No file loaded</span></div>
+              <div class="slot-actions"><button class="button button-small button-primary" id="downloadImport" type="button">Choose CSV</button><button class="button button-small button-quiet" id="downloadClear" type="button" disabled>Clear</button></div>
+              <div class="drop-hint">or drop a CSV/TSV file here</div>
+            </div>
+          </article>
+          <article class="import-card upload-card">
+            <div class="import-card-head"><span class="direction-mark up-mark">↑</span><div><h2>Upload</h2><p>Import or replace this direction independently.</p></div><span class="slot-status" id="uploadSlotStatus">OPTIONAL</span></div>
+            <div class="drop-zone" data-drop-direction="upload" role="group" aria-label="Upload CSV drop zone">
+              <div class="file-glyph">CSV</div><div class="file-info"><strong id="uploadFilename">No Upload CSV selected</strong><span id="uploadMeta">No file loaded</span></div>
+              <div class="slot-actions"><button class="button button-small button-primary" id="uploadImport" type="button">Choose CSV</button><button class="button button-small button-quiet" id="uploadClear" type="button" disabled>Clear</button></div>
+              <div class="drop-hint">or drop a CSV/TSV file here</div>
+            </div>
+          </article>
+        </section>
+        <div class="slot-match-row"><span class="match-pill" id="matchPill">Pair directions</span><span id="matchStatus">Import either direction to begin</span><span id="activeCoverage">No coverage yet</span></div>
+        <div class="missing-direction-note" id="missingDirectionNote">Choose a CSV above to populate charts and metrics.</div>
+
+        <section class="workspace-library panel" aria-label="Saved local workspaces">
+          <div class="library-intro"><span class="section-kicker">LOCAL LIBRARY</span><strong id="currentWorkspaceName">Current workspace</strong><small>Saved only in this browser</small></div>
+          <label class="sr-only" for="workspaceLibraryName">Workspace name</label><input id="workspaceLibraryName" type="text" maxlength="64" placeholder="Name this dataset pair…">
+          <button class="button button-small" id="saveWorkspaceButton" type="button">Save current</button>
+          <label class="sr-only" for="workspaceSelect">Saved workspace</label><select id="workspaceSelect"><option value="">Saved workspaces…</option></select>
+          <button class="button button-small" id="loadWorkspaceButton" type="button" disabled>Load</button><button class="button button-small button-quiet" id="deleteWorkspaceButton" type="button" disabled>Delete</button>
+        </section>
+
+        <section class="range-panel" aria-label="Time range and direction controls">
           <div class="range-left"><div class="section-kicker">TIME RANGE</div><div class="range-pills" role="group" aria-label="Choose a time range">
-            <button class="range-pill" data-range="3m">3m</button>
-            <button class="range-pill" data-range="15m">15m</button>
-            <button class="range-pill" data-range="1h">1h</button>
-            <button class="range-pill active" data-range="3h">3h</button>
-            <button class="range-pill" data-range="24h">24h</button>
-            <button class="range-pill" data-range="all">All</button>
-            <button class="range-pill" data-range="custom">Custom</button>
+            <button class="range-pill" data-range="3m" type="button">3m</button><button class="range-pill" data-range="15m" type="button">15m</button><button class="range-pill" data-range="1h" type="button">1h</button><button class="range-pill" data-range="3h" type="button">3h</button><button class="range-pill" data-range="24h" type="button">24h</button><button class="range-pill" data-range="all" type="button">All</button><button class="range-pill" data-range="custom" type="button">Custom</button>
           </div></div>
-          <div class="range-custom hidden" id="rangeCustom">
-            <label>From <input type="datetime-local" id="rangeStart"></label>
-            <span class="range-arrow">→</span>
-            <label>To <input type="datetime-local" id="rangeEnd"></label>
-            <button class="apply-range" id="applyRange">Apply</button>
-          </div>
-          <div class="range-right"><span class="range-context" id="rangeContext">Based on latest sample</span><span class="range-divider"></span><span class="range-samples"><b id="filteredCount">—</b> samples</span></div>
+          <div class="range-custom hidden" id="rangeCustom"><label>From <input type="datetime-local" id="rangeStart"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="rangeEnd"></label><button class="apply-range" id="applyRange" type="button">Apply</button></div>
+          <div class="range-right"><span class="range-context" id="rangeContext">Latest sample anchored</span><span class="range-divider"></span><span class="range-samples"><b id="filteredCount">0</b> samples</span></div>
         </section>
 
-        <section class="metric-grid" aria-label="Selected period summary">
-          <article class="metric-card metric-primary"><div class="metric-top"><span>DATA CONSUMED</span><span class="metric-icon">⌁</span></div><div class="metric-value" id="metricUsage">—</div><div class="metric-foot"><span class="metric-dot mint"></span><span>All links combined</span><span class="metric-foot-note" id="metricUsageUnit">estimated</span></div><div class="sparkline" id="usageSpark" aria-hidden="true"></div></article>
-          <article class="metric-card"><div class="metric-top"><span>AVG. THROUGHPUT</span><span class="metric-icon">≈</span></div><div class="metric-value" id="metricAverage">—</div><div class="metric-foot"><span class="metric-dot purple"></span><span>Time-weighted · combined</span></div></article>
-          <article class="metric-card"><div class="metric-top"><span>PEAK THROUGHPUT</span><span class="metric-icon">↗</span></div><div class="metric-value" id="metricPeak">—</div><div class="metric-foot"><span class="metric-dot orange"></span><span>Highest sampled · combined</span></div></article>
-          <article class="metric-card"><div class="metric-top"><span>95TH PERCENTILE</span><span class="metric-icon">◒</span></div><div class="metric-value" id="metricP95">—</div><div class="metric-foot"><span class="metric-dot blue"></span><span>Combined rate · p95</span></div></article>
+        <section class="direction-panel" aria-label="Traffic direction view">
+          <div class="section-kicker">VIEW DIRECTION</div>
+          <div class="direction-buttons" role="group" aria-label="Download, Upload, Combined or Compare">
+            <button class="direction-button active" data-direction="download" type="button"><span>↓</span> Download <kbd>D</kbd></button>
+            <button class="direction-button" data-direction="upload" type="button"><span>↑</span> Upload <kbd>U</kbd></button>
+            <button class="direction-button" data-direction="combined" type="button"><span>↕</span> Combined <kbd>C</kbd></button>
+            <button class="direction-button" data-direction="compare" type="button"><span>⇄</span> Compare <kbd>X</kbd></button>
+          </div>
+          <label class="sr-only" for="directionMode">Traffic direction</label><select class="direction-select" id="directionMode"><option value="download">Download</option><option value="upload">Upload</option><option value="combined">Combined</option><option value="compare">Compare</option></select>
+          <span class="direction-note" id="uploadEmptyChip">Upload is optional · unmatched links stay visible</span>
+        </section>
+
+        <section class="metric-grid" aria-label="Selected direction summary">
+          <article class="metric-card metric-primary"><div class="metric-top"><span id="metricUsageLabel">DOWNLOAD CONSUMED</span><span class="metric-icon">⌁</span></div><div class="metric-value" id="metricUsage">0 B</div><div class="metric-foot"><span class="metric-dot mint"></span><span>Estimated from sampled rates</span><span class="metric-foot-note" id="metricUsageUnit">estimated</span></div><div class="sparkline" id="usageSpark" aria-hidden="true"></div></article>
+          <article class="metric-card"><div class="metric-top"><span id="metricAverageLabel">DOWNLOAD AVERAGE</span><span class="metric-icon">≈</span></div><div class="metric-value" id="metricAverage">0 b/s</div><div class="metric-foot"><span class="metric-dot purple"></span><span>Time-weighted average</span></div></article>
+          <article class="metric-card"><div class="metric-top"><span id="metricPeakLabel">DOWNLOAD PEAK</span><span class="metric-icon">↗</span></div><div class="metric-value" id="metricPeak">0 b/s</div><div class="metric-foot"><span class="metric-dot orange"></span><span>Highest sampled rate</span></div></article>
+          <article class="metric-card"><div class="metric-top"><span id="metricP95Label">DOWNLOAD P95</span><span class="metric-icon">◒</span></div><div class="metric-value" id="metricP95">0 b/s</div><div class="metric-foot"><span class="metric-dot blue"></span><span>95th percentile rate</span></div></article>
+        </section>
+
+        <section class="direction-totals panel" id="directionTotals" aria-label="Download and Upload consumption for the selected period">
+          <div class="totals-heading"><div><div class="eyebrow">DIRECTION TOTALS</div><h2>What moved in this period</h2></div><span>Estimated volume · selected time range</span></div>
+          <div class="totals-grid">
+            <article class="total-card" id="downloadConsumedCard"><span>↓ Download consumed</span><strong id="downloadConsumedValue">Not loaded</strong></article>
+            <article class="total-card" id="uploadConsumedCard"><span>↑ Upload consumed</span><strong id="uploadConsumedValue">Not loaded</strong></article>
+            <article class="total-card total-card-emphasis"><span>↕ Total consumed</span><strong id="totalConsumedValue">0 B</strong></article>
+            <article class="total-card"><span>Upload / Download</span><strong id="asymmetryValue">—</strong><small id="asymmetryContext">Load both directions</small></article>
+          </div>
         </section>
 
         <section class="chart-panel panel" aria-labelledby="throughputTitle">
           <div class="panel-header chart-header">
-            <div><div class="panel-title-row"><h2 id="throughputTitle">Throughput over time</h2><span class="live-tag"><span class="live-dot"></span> SAMPLED</span></div><p class="panel-subtitle" id="chartSubtitle">Link rates and combined throughput across the selected range</p></div>
-            <div class="chart-controls" role="group" aria-label="Chart view">
-              <button class="view-button active" data-view="overlay">Overlay</button><button class="view-button" data-view="combined">Combined</button><button class="view-button" data-view="split">By link</button>
-            </div>
+            <div><div class="panel-title-row"><h2 id="throughputTitle">Throughput over time</h2><span class="live-tag"><span class="live-dot"></span> SAMPLED</span></div><p class="panel-subtitle" id="chartSubtitle">Download link samples on their original timestamps</p></div>
+            <div class="chart-controls" id="chartModeGroup" role="group" aria-label="Chart layout"><button class="view-button active" data-view="overlay" type="button">Overlay</button><button class="view-button" data-view="combined" type="button">Total</button><button class="view-button" data-view="split" type="button">By link</button></div>
           </div>
           <div class="chart-legend" id="chartLegend" aria-label="Toggle chart series"></div>
           <div class="chart-area" id="chartArea"><canvas id="mainChart" aria-label="Bandwidth throughput chart" role="img"></canvas><div class="chart-tooltip hidden" id="chartTooltip"></div></div>
           <div class="split-charts hidden" id="splitCharts"></div>
           <div class="chart-axis-foot"><span id="chartStartLabel">—</span><span class="axis-note"><span class="axis-line"></span> bits/s · auto-scaled</span><span id="chartEndLabel">—</span></div>
-          <div class="chart-note"><span class="note-info">i</span><span>Rates are individual samples. Data consumption is estimated by integrating between adjacent samples.</span></div>
+          <div class="chart-note"><span class="note-info">i</span><span>Original timelines are preserved. Combined values are linearly interpolated only within each file's coverage; usage is estimated between adjacent samples.</span></div>
+          <div class="threshold-chart-note" id="thresholdChartNote">Threshold target is Combined.</div>
         </section>
 
         <section class="link-section" aria-labelledby="linkBreakdownTitle">
-          <div class="section-heading"><div><div class="eyebrow">LINK BREAKDOWN</div><h2 id="linkBreakdownTitle">Where your traffic goes</h2></div><span class="section-caption" id="linkBreakdownCaption">Estimated usage · selected range</span></div>
+          <div class="section-heading"><div><div class="eyebrow">LINK BREAKDOWN</div><h2 id="linkBreakdownTitle">Where your traffic goes</h2></div><span class="section-caption" id="linkBreakdownCaption">Per-link download, upload and total</span></div>
           <div class="link-cards" id="linkCards"></div>
         </section>
 
+        <section class="threshold-panel panel" id="thresholds" aria-labelledby="thresholdTitle">
+          <div class="panel-header threshold-header"><div><div class="eyebrow">CAPACITY WATCH</div><h2 id="thresholdTitle">Above-threshold traffic</h2><p class="panel-subtitle">Estimated volume while the selected rate exceeded the limit.</p></div>
+            <div class="threshold-controls"><label>Limit <span class="number-unit"><input type="number" id="thresholdInput" min="0" step="0.1" value="50"><small>Mbps</small></span></label><label>Apply to<select id="thresholdTarget"><option value="download">Download</option><option value="upload">Upload</option><option value="combined" selected>Combined</option></select></label><button class="button button-small button-primary" id="thresholdApply" type="button">Apply</button></div>
+          </div>
+          <div class="threshold-summary"><div><span>Range peak</span><strong id="thresholdPeak">0 b/s</strong></div><div><span>Peak above limit</span><strong id="thresholdPeakAbove">—</strong></div><div><span>Full-rate volume while above</span><strong id="thresholdVolume">0 B</strong></div><div><span id="breachCount">0 intervals</span><small id="thresholdTargetCaption">50 Mbps · Combined · full rate counted during breach</small></div></div>
+          <div class="breach-heading"><strong>Breach timeline</strong><span>Crossings interpolated between adjacent samples</span></div><ol class="breach-list" id="breachList"><li class="breach-empty">No above-threshold interval in this range.</li></ol>
+          <p class="threshold-method">Volume uses the full measured rate only during above-threshold portions (not excess-only). A per-link capacity can be entered below to estimate utilization.</p>
+        </section>
+
+        <section class="same-period-section panel" aria-labelledby="samePeriodTitle">
+          <div class="section-heading"><div><div class="eyebrow">SAME-PERIOD COMPARISON</div><h2 id="samePeriodTitle">Download vs. Upload</h2></div><span class="section-caption">Both directions · identical selected time range</span></div>
+          <div class="same-period-grid" id="samePeriodGrid"></div>
+          <p class="same-period-empty hidden" id="samePeriodEmpty">Import both directions to compare Download and Upload over the same period.</p>
+        </section>
+
         <section class="compare-section panel" id="compare" aria-labelledby="compareTitle">
-          <div class="panel-header compare-header"><div><div class="eyebrow">PERIOD COMPARISON</div><h2 id="compareTitle">Then vs. now</h2><p class="panel-subtitle">Compare the selected range with another period.</p></div><label class="compare-select-label" for="compareMode">COMPARE AGAINST<select id="compareMode"><option value="previous">Previous period</option><option value="previous-day">Previous day</option><option value="custom">Custom period</option></select></label></div>
-          <div class="compare-custom hidden" id="compareCustom"><label>From <input type="datetime-local" id="compareStart"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="compareEnd"></label><button class="apply-range" id="applyCompare">Apply</button></div>
+          <div class="panel-header compare-header"><div><div class="eyebrow">PERIOD COMPARISON</div><h2 id="compareTitle">Then vs. now</h2><p class="panel-subtitle">Compare the active direction (or Combined) with another period.</p></div><label class="compare-select-label" for="compareMode">COMPARE AGAINST<select id="compareMode"><option value="previous">Previous period</option><option value="previous-day">Previous day</option><option value="custom">Custom period</option></select></label></div>
+          <div class="compare-custom hidden" id="compareCustom"><label>From <input type="datetime-local" id="compareStart"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="compareEnd"></label><button class="apply-range" id="applyCompare" type="button">Apply</button></div>
           <div class="compare-periods"><div class="period-label"><span class="period-indicator current"></span><div><strong>Selected period</strong><span id="periodALabel">—</span></div></div><div class="period-vs">VS</div><div class="period-label"><span class="period-indicator prior"></span><div><strong id="periodBTitle">Previous period</strong><span id="periodBLabel">—</span></div></div></div>
           <div class="comparison-grid" id="comparisonGrid"></div>
         </section>
 
         <section class="sample-section panel" id="samples" aria-labelledby="samplesTitle">
-          <div class="panel-header sample-header"><div><div class="eyebrow">RAW SAMPLES</div><h2 id="samplesTitle">Sample explorer</h2><p class="panel-subtitle" id="tableSummary">Timestamp-level readings from the selected range.</p></div><div class="table-actions"><label class="search-box"><span>⌕</span><input id="tableSearch" type="search" placeholder="Filter timestamps…" aria-label="Filter timestamp rows"></label><button class="button button-quiet" id="exportTableButton">Export CSV <span>↗</span></button></div></div>
-          <div class="table-wrap"><table><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table><div class="empty-table hidden" id="emptyTable">No samples match this time range.</div></div>
-          <div class="table-footer"><span id="tableCount">—</span><div class="pagination"><button id="prevPage" aria-label="Previous page">←</button><span id="pageLabel">1 / 1</span><button id="nextPage" aria-label="Next page">→</button></div><span class="table-granularity"><span class="metric-dot mint"></span> Granularity preserved</span></div>
+          <div class="panel-header sample-header"><div><div class="eyebrow">RAW SAMPLES</div><h2 id="samplesTitle">Sample explorer</h2><p class="panel-subtitle" id="tableSummary">Original readings stay on their source timelines.</p></div><div class="table-actions"><label class="search-box"><span>⌕</span><input id="tableSearch" type="search" placeholder="Filter timestamps or values…" aria-label="Filter sample rows"></label><button class="button button-quiet" id="exportTableButton" type="button">Export filtered CSV <span>↗</span></button></div></div>
+          <div class="table-wrap"><table><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table><div class="empty-table" id="emptyTable">No samples match this time range.</div></div>
+          <div class="table-footer"><span id="tableCount">0 timestamps</span><div class="pagination"><button id="prevPage" type="button" aria-label="Previous page">←</button><span id="pageLabel">1 / 1</span><button id="nextPage" type="button" aria-label="Next page">→</button></div><span class="table-granularity"><span class="metric-dot mint"></span> Original samples retained</span></div>
         </section>
         <footer class="page-footer"><span>LINKPULSE <span class="footer-dot">·</span> ANALYZE LOCALLY. SEE CLEARLY.</span><span><span class="live-dot"></span> No server connection required</span></footer>
       </main>
     </div>
   </div>
 
-  <input type="file" id="fileInput" accept=".csv,text/csv,.tsv,text/tab-separated-values" hidden>
+  <input type="file" id="downloadInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden>
+  <input type="file" id="uploadInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-modal"><button class="modal-close" id="closeHelp" aria-label="Close">×</button><div class="modal-mark">⌑</div><div class="eyebrow">PRIVACY BY DESIGN</div><h2 id="helpTitle">Your data never leaves this browser.</h2><p>CSV files are parsed on your device. Imported rows are saved in browser storage on this device so your workspace is ready next time. LinkPulse has no account or tracking and never sends CSV contents to a server.</p><p>Usage is an estimate: observed rates are integrated between neighboring timestamps. The original sample rows remain available in the explorer and in CSV exports.</p><button class="button button-primary" id="closeHelpFooter">Got it</button></div></div>
+  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-modal"><button class="modal-close" id="closeHelp" type="button" aria-label="Close">×</button><div class="modal-mark">⌑</div><div class="eyebrow">PRIVACY BY DESIGN</div><h2 id="helpTitle">Your traffic data stays in this browser.</h2><p>CSV files are parsed on your device and saved in this browser's IndexedDB when available. LinkPulse has no account, cloud sync, analytics, or live polling; CSV contents are never sent to a server.</p><p>Each direction keeps its own timestamps. Combined views interpolate only inside observed coverage and never extrapolate. Usage is an estimate based on the trapezoidal rule. Threshold volume counts the full rate only during above-threshold portions.</p><div class="shortcut-list"><strong>Keyboard shortcuts</strong><span><kbd>D</kbd> Download <kbd>U</kbd> Upload <kbd>C</kbd> Combined <kbd>X</kbd> Compare</span><span><kbd>1</kbd> 3m <kbd>2</kbd> 15m <kbd>3</kbd> 1h <kbd>4</kbd> 3h <kbd>5</kbd> 24h <kbd>6</kbd> All</span><span><kbd>?</kbd> Help <kbd>Esc</kbd> Close dialog</span></div><button class="button button-primary" id="closeHelpFooter" type="button">Got it</button></div></div>
 </body>
 </html>

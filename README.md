@@ -1,29 +1,36 @@
 # LinkPulse — Network Traffic Dashboard
 
-LinkPulse is a local-first bandwidth dashboard for timestamped, multi-link CSV exports. It works without an account, backend, or network connection.
+LinkPulse is a local-first bandwidth dashboard for timestamped, multi-link traffic exports. It runs in a modern browser on macOS without an account, backend, tracking, cloud sync, or live polling. Imported CSV contents are processed on-device and are never uploaded.
 
 ## Run on macOS
 
 1. Download and unzip `LinkPulse-Mac.zip`, or download `LinkPulse.html` directly.
 2. Open `LinkPulse.html` in Safari, Chrome, or another modern browser. No installation or terminal command is required.
-3. Use **Import CSV** to choose a traffic export from your Mac. The attached example dataset is included in the app so the dashboard opens with a working example.
+3. Import a Download CSV and, optionally, a separate Upload CSV. Each slot can be replaced or cleared independently, or receive a file by drag-and-drop.
+4. Choose a direction view, time range, or threshold. Save a named workspace to keep the file pair and preferences available in this browser.
 
-Imported datasets are parsed on-device and saved in this browser's on-device storage (IndexedDB and localStorage) for the next visit. The CSV contents are never uploaded. If you move to another browser or browser profile, import the file there again.
+The standalone HTML ships without CSV/demo rows. Dataset pairs and named workspace snapshots are saved in this browser's IndexedDB when available. A localStorage fallback is used where IndexedDB is unavailable. Moving to another browser/profile/device requires importing the source files again.
 
 ## CSV format
 
-The first row should name a timestamp column (`Time`, `Timestamp`, `DateTime`, or similar) and one or more link-rate columns. Any non-time column is treated as a link. Rates may include units such as `Mb/s`, `Mbps`, `kb/s`, `Gb/s`, or `MB/s`; byte-rate units are converted to bits per second for consistent comparison. Timestamped rows are kept at their original granularity. A row with no readable timestamp is skipped. Bare numbers without units are interpreted as bits per second.
+The first row should name a timestamp column (`Time`, `Timestamp`, `DateTime`, `Date`, or similar) and one or more link-rate columns. If no recognized timestamp name is present, the first column is used for time. CSV, tab-separated, and semicolon-separated files are supported. Rates may include units such as `Mb/s`, `Mbps`, `kb/s`, `Gb/s`, `MB/s`, or `bytes/s`; byte-rate values are converted to bits per second. Bare numbers are interpreted as bits per second. Unreadable timestamps are skipped; unparseable rate cells remain blank. Original source rows and timestamps remain available in the explorer and CSV export.
 
-## What the dashboard shows
+Download and Upload files retain independent timestamps and sampling intervals. Link names are matched case-insensitively after removing spaces and punctuation; one-sided/unmatched links remain visible. Combined and Compare charts use the union of observed timestamps and linear interpolation only between samples inside each file's observed coverage; values are not extrapolated beyond coverage. Export columns mark whether a direction has an exact source row and identify values as estimates where appropriate.
 
-- Per-link, combined, and overlay throughput charts, plus side-by-side small multiples.
-- Preset windows (3 minutes, 15 minutes, 1 hour, 3 hours, 24 hours, and all data) or a custom start/end range. Relative presets are anchored to the latest timestamp in the selected CSV, not the computer's current clock.
-- Estimated per-link and total data consumption, average throughput, sampled peak, and 95th-percentile throughput.
-- A previous-period, previous-day, or custom-period comparison.
-- A searchable timestamp-level table and CSV export with original readings and normalized bits/s columns; the explorer's export button applies the active search filter.
+## Analytics
 
-Data consumption is an estimate. Link rates are integrated between neighboring samples using the trapezoidal rule; no finer-grained traffic counters can be inferred from a rate-only export. Original rows and values remain available in the explorer.
+- Download, Upload, Combined, and same-period Download-vs-Upload views, with per-link overlays, total, and small-multiple charts.
+- Preset windows (3 minutes, 15 minutes, 1 hour, 3 hours, 24 hours, and all data) or custom start/end times. Relative presets are anchored to the latest loaded timestamp.
+- Estimated Download, Upload, and total data consumption; time-weighted average, sampled peak, and 95th-percentile rates; per-link share and optional capacity utilization.
+- A persistent global threshold in Mbps targeting Download, Upload, or Combined, with a chart line, peak/breach metrics, breach timeline, and volume while above the limit. Breach volume counts the **full rate** only during the above-threshold portion, not excess-only.
+- Previous-period, previous-day, or custom-period comparisons; searchable timestamp explorer; range CSV export; chart PNG; and print layout.
 
-## Source files
+Data consumption is an estimate: rate samples are integrated between neighboring timestamps with the trapezoidal rule. No finer-grained traffic counters can be inferred from rate-only exports. Combined usage adds Download and Upload volumes integrated on their respective timelines.
 
-`index.html`, `styles.css`, `app.js`, and `sample.csv` are the readable project source. Run `python3 build_standalone.py` to regenerate the self-contained `LinkPulse.html`, or `python3 build_static.py` to assemble a static-host output in `dist/`.
+## Local workspace and controls
+
+Named workspaces, theme, compact density, threshold settings, time range, and per-link capacity values are stored locally in this browser. Dark mode is the default; use the top-bar controls for light mode and compact density. Keyboard shortcuts: `D` Download, `U` Upload, `C` Combined, `X` Compare; `1` 3m, `2` 15m, `3` 1h, `4` 3h, `5` 24h, `6` All; `?` opens help and `Esc` closes it. Shortcuts are ignored while typing in editable controls.
+
+## Source and builds
+
+The readable source and build scripts are in `source/`. From the repository root, run `cd source && python3 build_standalone.py` to generate a single-file offline `source/LinkPulse.html` without embedding CSV rows. Run `cd source && python3 build_static.py` to assemble a static-host output in `source/dist/`. The root `LinkPulse.html` is the committed Mac-ready standalone bundle. Neither build script copies CSV/demo data into its output.
