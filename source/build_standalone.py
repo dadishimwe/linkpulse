@@ -16,6 +16,8 @@ app = re.sub(r"</script", r"<\\/script", app, flags=re.IGNORECASE)
 inline_scripts = f'\n<script>\n{core}\n</script>\n<script>\n{app}\n</script>\n'
 html = html.replace('</body>', inline_scripts + '</body>')
 
-out = ROOT / "LinkPulse.html"
-out.write_text(html, encoding="utf-8")
-print(f"Built {out} ({out.stat().st_size:,} bytes); no CSV/demo rows were embedded.")
+source_out = ROOT / "LinkPulse.html"
+root_out = ROOT.parent / "LinkPulse.html"
+source_out.write_text(html, encoding="utf-8")
+root_out.write_text(html, encoding="utf-8")
+print(f"Built {source_out} and {root_out} ({root_out.stat().st_size:,} bytes); no CSV/demo rows were embedded.")

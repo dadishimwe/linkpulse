@@ -73,7 +73,18 @@
     const timeIndex = timeCol >= 0 ? timeCol : 0;
     const columns = headers.map((name, index) => ({ name, index })).filter((column) => column.index !== timeIndex && column.name);
     if (!columns.length) throw new Error('No link columns found. Keep one timestamp column and at least one link-rate column.');
-    const links = columns.map(({ name }, index) => ({ name, key: normalizeName(name), color: COLORS[index % COLORS.length] }));
+    const keyCounts = {};
+    columns.forEach(({ name }) => {
+      const key = normalizeName(name);
+      keyCounts[key] = (keyCounts[key] || 0) + 1;
+    });
+    const keySeen = {};
+    const links = columns.map(({ name }, index) => {
+      const key = normalizeName(name);
+      keySeen[key] = (keySeen[key] || 0) + 1;
+      const label = keyCounts[key] > 1 ? `${name} (${keySeen[key]})` : name;
+      return { name: label, originalName: name, key, color: COLORS[index % COLORS.length] };
+    });
     const rows = [];
     let invalidTimes = 0, invalidRates = 0, bareRates = 0;
     for (let r = 1; r < matrix.length; r++) {
@@ -113,10 +124,30 @@
     (download?.links || []).forEach((link, downloadIndex) => {
       const uploadIndex = (upload?.links || []).findIndex((other, index) => !usedUpload.has(index) && other.key === link.key);
       if (uploadIndex >= 0) usedUpload.add(uploadIndex);
-      matches.push({ key: link.key || normalizeName(link.name), name: link.name, downloadName: link.name, uploadName: uploadIndex >= 0 ? upload.links[uploadIndex].name : null, downloadIndex, uploadIndex, matched: uploadIndex >= 0 });
+      matches.push({
+        id: `dl:${downloadIndex}`,
+        key: link.key || normalizeName(link.name),
+        name: link.name,
+        downloadName: link.name,
+        uploadName: uploadIndex >= 0 ? upload.links[uploadIndex].name : null,
+        downloadIndex,
+        uploadIndex,
+        matched: uploadIndex >= 0
+      });
     });
     (upload?.links || []).forEach((link, uploadIndex) => {
-      if (!usedUpload.has(uploadIndex)) matches.push({ key: link.key || normalizeName(link.name), name: link.name, downloadName: null, uploadName: link.name, downloadIndex: -1, uploadIndex, matched: false });
+      if (!usedUpload.has(uploadIndex)) {
+        matches.push({
+          id: `ul:${uploadIndex}`,
+          key: link.key || normalizeName(link.name),
+          name: link.name,
+          downloadName: null,
+          uploadName: link.name,
+          downloadIndex: -1,
+          uploadIndex,
+          matched: false
+        });
+      }
     });
     return matches.map((link, index) => ({ ...link, color: COLORS[index % COLORS.length] }));
   }

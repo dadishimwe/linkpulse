@@ -92,7 +92,7 @@
           <div class="range-left"><div class="section-kicker">TIME RANGE</div><div class="range-pills" role="group" aria-label="Choose a time range">
             <button class="range-pill" data-range="3m" type="button">3m</button><button class="range-pill" data-range="15m" type="button">15m</button><button class="range-pill" data-range="1h" type="button">1h</button><button class="range-pill" data-range="3h" type="button">3h</button><button class="range-pill" data-range="24h" type="button">24h</button><button class="range-pill" data-range="all" type="button">All</button><button class="range-pill" data-range="custom" type="button">Custom</button>
           </div></div>
-          <div class="range-custom hidden" id="rangeCustom"><label>From <input type="datetime-local" id="rangeStart"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="rangeEnd"></label><button class="apply-range" id="applyRange" type="button">Apply</button></div>
+          <div class="range-custom hidden" id="rangeCustom"><label>From <input type="datetime-local" id="rangeStart" step="1"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="rangeEnd" step="1"></label><button class="apply-range" id="applyRange" type="button">Apply</button></div>
           <div class="range-right"><span class="range-context" id="rangeContext">Latest sample anchored</span><span class="range-divider"></span><span class="range-samples"><b id="filteredCount">0</b> samples</span></div>
         </section>
 
@@ -149,7 +149,7 @@
           </div>
           <div class="threshold-summary"><div><span>Range peak</span><strong id="thresholdPeak">0 b/s</strong></div><div><span>Peak above limit</span><strong id="thresholdPeakAbove">—</strong></div><div><span>Full-rate volume while above</span><strong id="thresholdVolume">0 B</strong></div><div><span id="breachCount">0 intervals</span><small id="thresholdTargetCaption">50 Mbps · Combined · full rate counted during breach</small></div></div>
           <div class="breach-heading"><strong>Breach timeline</strong><span>Crossings interpolated between adjacent samples</span></div><ol class="breach-list" id="breachList"><li class="breach-empty">No above-threshold interval in this range.</li></ol>
-          <p class="threshold-method">Volume uses the full measured rate only during above-threshold portions (not excess-only). A per-link capacity can be entered below to estimate utilization.</p>
+          <p class="threshold-method" id="thresholdMethod">Volume uses the full measured rate only during above-threshold portions (not excess-only). A per-link capacity can be entered below to estimate utilization.</p>
         </section>
 
         <section class="same-period-section panel" aria-labelledby="samePeriodTitle">
@@ -160,7 +160,7 @@
 
         <section class="compare-section panel" id="compare" aria-labelledby="compareTitle">
           <div class="panel-header compare-header"><div><div class="eyebrow">PERIOD COMPARISON</div><h2 id="compareTitle">Then vs. now</h2><p class="panel-subtitle">Compare the active direction (or Combined) with another period.</p></div><label class="compare-select-label" for="compareMode">COMPARE AGAINST<select id="compareMode"><option value="previous">Previous period</option><option value="previous-day">Previous day</option><option value="custom">Custom period</option></select></label></div>
-          <div class="compare-custom hidden" id="compareCustom"><label>From <input type="datetime-local" id="compareStart"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="compareEnd"></label><button class="apply-range" id="applyCompare" type="button">Apply</button></div>
+          <div class="compare-custom hidden" id="compareCustom"><label>From <input type="datetime-local" id="compareStart" step="1"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="compareEnd" step="1"></label><button class="apply-range" id="applyCompare" type="button">Apply</button></div>
           <div class="compare-periods"><div class="period-label"><span class="period-indicator current"></span><div><strong>Selected period</strong><span id="periodALabel">—</span></div></div><div class="period-vs">VS</div><div class="period-label"><span class="period-indicator prior"></span><div><strong id="periodBTitle">Previous period</strong><span id="periodBLabel">—</span></div></div></div>
           <div class="comparison-grid" id="comparisonGrid"></div>
         </section>

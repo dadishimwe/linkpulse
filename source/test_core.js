@@ -71,4 +71,24 @@ const split = C.thresholdUsage([
 ], (row) => row.rate, 10, start, start + 20_000);
 assert.equal(split.intervals.length, 2, 'breach intervals do not bridge missing coverage');
 
+const duplicateHeaders = C.buildDataset(csv([
+  'Timestamp,Link,Link',
+  '2026-01-01T00:00:00Z,1 Mbps,2 Mbps',
+  '2026-01-01T00:00:10Z,1 Mbps,2 Mbps'
+]), 'dupes.csv');
+assert.deepEqual(duplicateHeaders.links.map((link) => link.name), ['Link (1)', 'Link (2)']);
+assert.deepEqual(duplicateHeaders.links.map((link) => link.key), ['link', 'link']);
+const duplicatePairs = C.linkMatches(duplicateHeaders, duplicateHeaders);
+assert.deepEqual(duplicatePairs.map((link) => link.id), ['dl:0', 'dl:1']);
+assert.equal(new Set(duplicatePairs.map((link) => link.id)).size, 2, 'duplicate normalized names still get unique ids');
+assert.equal(duplicatePairs.every((link) => link.matched), true);
+
+const combinedThreshold = C.thresholdUsage(merged, (row) => row.combinedTotal, 3_000_000, start, start + 15_000);
+assert.ok(combinedThreshold.volumeBits > 0, 'combined threshold integrates shared-coverage totals');
+assert.ok(combinedThreshold.intervals.every((item) => item.start >= start + 5000 && item.end <= start + 10_000), 'combined threshold stays inside overlapping coverage');
+const downOnlyThreshold = C.thresholdUsage(C.nativeTimeline(download, 'download'), (row) => row.downTotal, 2_000_000, start, start + 10_000);
+assert.ok(downOnlyThreshold.volumeBits > 0, 'download-only threshold works without upload data');
+const uploadOnly = C.linkMatches(null, upload);
+assert.ok(uploadOnly.every((link) => String(link.id).startsWith('ul:')), 'upload-only links use stable upload ids');
+
 console.log('core tests passed');

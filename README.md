@@ -33,4 +33,4 @@ Named workspaces, theme, compact density, threshold settings, time range, and pe
 
 ## Source and builds
 
-The readable source and build scripts are in `source/`. From the repository root, run `cd source && python3 build_standalone.py` to generate a single-file offline `source/LinkPulse.html` without embedding CSV rows. Run `cd source && python3 build_static.py` to assemble a static-host output in `source/dist/`. The root `LinkPulse.html` is the committed Mac-ready standalone bundle. Neither build script copies CSV/demo data into its output.
+The readable source and build scripts are in `source/`. From the repository root, run `cd source && python3 build_standalone.py` to regenerate both `source/LinkPulse.html` and the Mac-ready root `LinkPulse.html` without embedding CSV rows. Run `cd source && python3 build_static.py` to assemble a static-host output in `source/dist/`. Neither build script copies CSV/demo data into its output.
