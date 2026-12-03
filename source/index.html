@@ -135,7 +135,7 @@
           <div class="split-charts hidden" id="splitCharts"></div>
           <div class="chart-axis-foot"><span id="chartStartLabel">—</span><span class="axis-note"><span class="axis-line"></span> bits/s · auto-scaled</span><span id="chartEndLabel">—</span></div>
           <div class="chart-note"><span class="note-info">i</span><span>Original timelines are preserved. Combined values are linearly interpolated only within each file's coverage; usage is estimated between adjacent samples.</span></div>
-          <div class="threshold-chart-note" id="thresholdChartNote">Threshold target is Combined.</div>
+          <div class="threshold-chart-note" id="thresholdChartNote">Threshold applies per direction (↓ and ↑ separately).</div>
         </section>
 
         <section class="link-section" aria-labelledby="linkBreakdownTitle">
@@ -144,12 +144,18 @@
         </section>
 
         <section class="threshold-panel panel" id="thresholds" aria-labelledby="thresholdTitle">
-          <div class="panel-header threshold-header"><div><div class="eyebrow">CAPACITY WATCH</div><h2 id="thresholdTitle">Above-threshold traffic</h2><p class="panel-subtitle">Estimated volume while the selected rate exceeded the limit.</p></div>
-            <div class="threshold-controls"><label>Limit <span class="number-unit"><input type="number" id="thresholdInput" min="0" step="0.1" value="50"><small>Mbps</small></span></label><label>Apply to<select id="thresholdTarget"><option value="download">Download</option><option value="upload">Upload</option><option value="combined" selected>Combined</option></select></label><button class="button button-small button-primary" id="thresholdApply" type="button">Apply</button></div>
+          <div class="panel-header threshold-header"><div><div class="eyebrow">CAPACITY WATCH</div><h2 id="thresholdTitle">Above-threshold traffic</h2><p class="panel-subtitle">Excess beyond a per-direction capacity — e.g. 600 Mbps download and 600 Mbps upload, not 600 summed.</p></div>
+            <div class="threshold-controls"><label>Limit <span class="number-unit"><input type="number" id="thresholdInput" min="0" step="0.1" value="50"><small>Mbps</small></span></label><label>Apply to<select id="thresholdTarget"><option value="download">Download only</option><option value="upload">Upload only</option><option value="both" selected>Both (↓ + ↑)</option></select></label><button class="button button-small button-primary" id="thresholdApply" type="button">Apply</button></div>
           </div>
-          <div class="threshold-summary"><div><span>Range peak</span><strong id="thresholdPeak">0 b/s</strong></div><div><span>Peak above limit</span><strong id="thresholdPeakAbove">—</strong></div><div><span>Full-rate volume while above</span><strong id="thresholdVolume">0 B</strong></div><div><span id="breachCount">0 intervals</span><small id="thresholdTargetCaption">50 Mbps · Combined · full rate counted during breach</small></div></div>
-          <div class="breach-heading"><strong>Breach timeline</strong><span>Crossings interpolated between adjacent samples</span></div><ol class="breach-list" id="breachList"><li class="breach-empty">No above-threshold interval in this range.</li></ol>
-          <p class="threshold-method" id="thresholdMethod">Volume uses the full measured rate only during above-threshold portions (not excess-only). A per-link capacity can be entered below to estimate utilization.</p>
+          <div class="threshold-summary" id="thresholdSummary"><div><span>Range peak</span><strong>0 b/s</strong></div><div><span>Peak excess</span><strong>—</strong></div><div><span>Excess volume</span><strong>0 B</strong></div><div><span>0 intervals</span><small id="thresholdTargetCaption">50 Mbps · both directions · excess only</small></div></div>
+          <div class="threshold-chart-block">
+            <div class="threshold-chart-head"><strong>Capacity vs throughput</strong><span id="thresholdChartCaption">Dashed line = capacity limit on each direction shown</span></div>
+            <div class="chart-legend threshold-chart-legend" id="thresholdChartLegend"></div>
+            <div class="chart-area threshold-chart-area" id="thresholdChartArea"><canvas id="thresholdChart" aria-label="Capacity threshold chart" role="img"></canvas></div>
+            <p class="threshold-chart-note" id="thresholdChartLocalNote">Wherever a series rises above the dashed line is excess capacity demand.</p>
+          </div>
+          <div class="breach-heading"><strong>Breach timeline</strong><span>Excess volume per interval · crossings interpolated</span></div><ol class="breach-list" id="breachList"><li class="breach-empty">No above-threshold interval in this range.</li></ol>
+          <p class="threshold-method" id="thresholdMethod">A limit is applied to combined Download and combined Upload separately. Excess volume integrates only (rate − limit) while above the limit.</p>
         </section>
 
         <section class="same-period-section panel" aria-labelledby="samePeriodTitle">
@@ -178,6 +184,6 @@
   <input type="file" id="downloadInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden>
   <input type="file" id="uploadInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-modal"><button class="modal-close" id="closeHelp" type="button" aria-label="Close">×</button><div class="modal-mark">⌑</div><div class="eyebrow">PRIVACY BY DESIGN</div><h2 id="helpTitle">Your traffic data stays in this browser.</h2><p>CSV files are parsed on your device and saved in this browser's IndexedDB when available. LinkPulse has no account, cloud sync, analytics, or live polling; CSV contents are never sent to a server.</p><p>Each direction keeps its own timestamps. Combined views interpolate only inside observed coverage and never extrapolate. Usage is an estimate based on the trapezoidal rule. Threshold volume counts the full rate only during above-threshold portions.</p><div class="shortcut-list"><strong>Keyboard shortcuts</strong><span><kbd>D</kbd> Download <kbd>U</kbd> Upload <kbd>C</kbd> Combined <kbd>X</kbd> Compare</span><span><kbd>1</kbd> 3m <kbd>2</kbd> 15m <kbd>3</kbd> 1h <kbd>4</kbd> 3h <kbd>5</kbd> 24h <kbd>6</kbd> All</span><span><kbd>?</kbd> Help <kbd>Esc</kbd> Close dialog</span></div><button class="button button-primary" id="closeHelpFooter" type="button">Got it</button></div></div>
+  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-modal"><button class="modal-close" id="closeHelp" type="button" aria-label="Close">×</button><div class="modal-mark">⌑</div><div class="eyebrow">PRIVACY BY DESIGN</div><h2 id="helpTitle">Your traffic data stays in this browser.</h2><p>CSV files are parsed on your device and saved in this browser's IndexedDB when available. LinkPulse has no account, cloud sync, analytics, or live polling; CSV contents are never sent to a server.</p><p>Each direction keeps its own timestamps. Combined views interpolate only inside observed coverage and never extrapolate. Usage is an estimate based on the trapezoidal rule. A capacity threshold such as 600 Mbps means 600 on combined Download and 600 on combined Upload separately. Excess volume integrates only (rate − limit) while above the limit.</p><div class="shortcut-list"><strong>Keyboard shortcuts</strong><span><kbd>D</kbd> Download <kbd>U</kbd> Upload <kbd>C</kbd> Combined <kbd>X</kbd> Compare</span><span><kbd>1</kbd> 3m <kbd>2</kbd> 15m <kbd>3</kbd> 1h <kbd>4</kbd> 3h <kbd>5</kbd> 24h <kbd>6</kbd> All</span><span><kbd>?</kbd> Help <kbd>Esc</kbd> Close dialog</span></div><button class="button button-primary" id="closeHelpFooter" type="button">Got it</button></div></div>
 </body>
 </html>

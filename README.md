@@ -22,7 +22,7 @@ Download and Upload files retain independent timestamps and sampling intervals. 
 - Download, Upload, Combined, and same-period Download-vs-Upload views, with per-link overlays, total, and small-multiple charts.
 - Preset windows (3 minutes, 15 minutes, 1 hour, 3 hours, 24 hours, and all data) or custom start/end times. Relative presets are anchored to the latest loaded timestamp.
 - Estimated Download, Upload, and total data consumption; time-weighted average, sampled peak, and 95th-percentile rates; per-link share and optional capacity utilization.
-- A persistent global threshold in Mbps targeting Download, Upload, or Combined, with a chart line, peak/breach metrics, breach timeline, and volume while above the limit. Breach volume counts the **full rate** only during the above-threshold portion, not excess-only.
+- A persistent Mbps capacity threshold targeting Download, Upload, or **Both** (the same limit on combined Download and combined Upload separately — not download+upload summed). Charts show a dashed capacity line; metrics report peak excess (`max rate − limit`) and **excess volume** integrating only `(rate − limit)` while above the limit.
 - Previous-period, previous-day, or custom-period comparisons; searchable timestamp explorer; range CSV export; chart PNG; and print layout.
 
 Data consumption is an estimate: rate samples are integrated between neighboring timestamps with the trapezoidal rule. No finer-grained traffic counters can be inferred from rate-only exports. Combined usage adds Download and Upload volumes integrated on their respective timelines.

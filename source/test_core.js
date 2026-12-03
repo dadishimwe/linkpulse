@@ -64,7 +64,10 @@ const threshold = C.thresholdUsage(thresholdRows, (row) => row.rate, 10, start, 
 assert.equal(threshold.intervals.length, 1);
 assert.equal(threshold.intervals[0].start, start + 5000);
 assert.equal(threshold.intervals[0].end, start + 15_000);
-assert.equal(threshold.volumeBits, 150, 'volume integrates full rate only for time spent above threshold');
+assert.equal(threshold.volumeBits, 150, 'full-rate volume while above remains available');
+assert.equal(threshold.excessBits, 50, 'excess volume integrates only rate minus threshold');
+assert.equal(threshold.peakAboveBps, 20);
+assert.equal(threshold.peakExcessBps, 10, 'peak excess is peak above limit minus threshold');
 const split = C.thresholdUsage([
   { t: start, rate: 0 }, { t: start + 5000, rate: 20 }, { t: start + 10_000, rate: null },
   { t: start + 15_000, rate: 20 }, { t: start + 20_000, rate: 0 }
@@ -83,11 +86,11 @@ assert.deepEqual(duplicatePairs.map((link) => link.id), ['dl:0', 'dl:1']);
 assert.equal(new Set(duplicatePairs.map((link) => link.id)).size, 2, 'duplicate normalized names still get unique ids');
 assert.equal(duplicatePairs.every((link) => link.matched), true);
 
-const combinedThreshold = C.thresholdUsage(merged, (row) => row.combinedTotal, 3_000_000, start, start + 15_000);
-assert.ok(combinedThreshold.volumeBits > 0, 'combined threshold integrates shared-coverage totals');
-assert.ok(combinedThreshold.intervals.every((item) => item.start >= start + 5000 && item.end <= start + 10_000), 'combined threshold stays inside overlapping coverage');
 const downOnlyThreshold = C.thresholdUsage(C.nativeTimeline(download, 'download'), (row) => row.downTotal, 2_000_000, start, start + 10_000);
-assert.ok(downOnlyThreshold.volumeBits > 0, 'download-only threshold works without upload data');
+assert.ok(downOnlyThreshold.excessBits > 0, 'download-only excess works without upload data');
+const upOnlyThreshold = C.thresholdUsage(C.nativeTimeline(upload, 'upload'), (row) => row.upTotal, 2_000_000, start + 5000, start + 15_000);
+assert.ok(upOnlyThreshold.excessBits > 0, 'upload-only excess works independently of download');
+assert.ok(downOnlyThreshold.peakExcessBps >= 0 && upOnlyThreshold.peakExcessBps >= 0);
 const uploadOnly = C.linkMatches(null, upload);
 assert.ok(uploadOnly.every((link) => String(link.id).startsWith('ul:')), 'upload-only links use stable upload ids');
 

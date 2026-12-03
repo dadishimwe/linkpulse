@@ -192,6 +192,13 @@ kbd { border: 1px solid var(--line-strong); border-radius: 3px; padding: 1px 4px
 .capacity-control small { color: var(--muted-2); font: 7px var(--mono); }
 .empty-card { grid-column: 1/-1; border: 1px dashed var(--line-strong); border-radius: 6px; padding: 21px; color: var(--muted); text-align: center; font-size: 9px; }
 .threshold-panel { padding: 15px; margin: 0 0 22px; scroll-margin-top: 75px; }
+.threshold-chart-block { margin-top: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); padding: 12px 13px 10px; }
+.threshold-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.threshold-chart-head strong { font-size: 12px; font-weight: 600; letter-spacing: -.2px; }
+.threshold-chart-head span { color: var(--muted); font: 8px var(--mono); }
+.threshold-chart-legend { margin: 0 0 4px; }
+.threshold-chart-area { height: 230px; margin-top: 0; }
+.threshold-chart-block .threshold-chart-note { margin: 8px 0 0; border: 0; padding: 0; color: var(--muted); font-size: 9px; }
 .threshold-header { align-items: start; } .threshold-header h2 { margin: 4px 0 0; }
 .threshold-controls { display: flex; align-items: end; gap: 7px; }
 .threshold-controls label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font: 7px var(--mono); letter-spacing: .04em; }
@@ -200,6 +207,7 @@ kbd { border: 1px solid var(--line-strong); border-radius: 3px; padding: 1px 4px
 .number-unit input { width: 68px; border: 0; outline: 0; background: transparent; color: var(--text); font: 9px var(--mono); }
 .number-unit small { color: var(--muted-2); font: 7px var(--mono); }
 .threshold-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; margin-top: 13px; }
+.threshold-summary[data-mode="both"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .threshold-summary > div { border: 1px solid var(--line); background: var(--surface-2); border-radius: 5px; min-height: 57px; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
 .threshold-summary span { color: var(--muted); font-size: 8px; } .threshold-summary strong { font: 500 12px var(--mono); } .threshold-summary small { color: var(--muted-2); font: 7px var(--mono); line-height: 1.4; }
 .breach-heading { display: flex; align-items: center; justify-content: space-between; margin: 13px 0 5px; }

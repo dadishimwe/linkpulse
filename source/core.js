@@ -333,9 +333,11 @@
   function emptyStats() { return { usageBits: 0, avgBps: 0, peakBps: 0, p95Bps: 0, coverageSeconds: 0, rows: [] }; }
 
   function thresholdUsage(rows, accessor, thresholdBps, start, end) {
-    if (!Number.isFinite(thresholdBps) || thresholdBps < 0) return { intervals: [], volumeBits: 0, peakAboveBps: 0 };
+    if (!Number.isFinite(thresholdBps) || thresholdBps < 0) {
+      return { intervals: [], volumeBits: 0, excessBits: 0, peakAboveBps: 0, peakExcessBps: 0 };
+    }
     const intervals = [];
-    let volumeBits = 0, peakAboveBps = 0;
+    let volumeBits = 0, excessBits = 0, peakAboveBps = 0;
     for (let i = 1; i < (rows?.length || 0); i++) {
       const a = rows[i - 1], b = rows[i];
       if (b.t <= a.t || b.t <= start || a.t >= end) continue;
@@ -356,14 +358,30 @@
         else { intervalStart = crossing; startRate = thresholdBps; }
       }
       if (!(intervalEnd > intervalStart)) continue;
-      const bits = ((startRate + endRate) / 2) * ((intervalEnd - intervalStart) / 1000);
+      const seconds = (intervalEnd - intervalStart) / 1000;
+      const fullBits = ((startRate + endRate) / 2) * seconds;
+      const excessStart = Math.max(0, startRate - thresholdBps);
+      const excessEnd = Math.max(0, endRate - thresholdBps);
+      const overBits = ((excessStart + excessEnd) / 2) * seconds;
       const last = intervals[intervals.length - 1];
-      if (last && Math.abs(last.end - intervalStart) < 0.01) { last.end = intervalEnd; last.volumeBits += bits; }
-      else intervals.push({ start: intervalStart, end: intervalEnd, volumeBits: bits });
-      volumeBits += bits;
+      if (last && Math.abs(last.end - intervalStart) < 0.01) {
+        last.end = intervalEnd;
+        last.volumeBits += fullBits;
+        last.excessBits += overBits;
+      } else {
+        intervals.push({ start: intervalStart, end: intervalEnd, volumeBits: fullBits, excessBits: overBits });
+      }
+      volumeBits += fullBits;
+      excessBits += overBits;
       peakAboveBps = Math.max(peakAboveBps, r0 > thresholdBps ? r0 : 0, r1 > thresholdBps ? r1 : 0);
     }
-    return { intervals, volumeBits, peakAboveBps };
+    return {
+      intervals,
+      volumeBits,
+      excessBits,
+      peakAboveBps,
+      peakExcessBps: Math.max(0, peakAboveBps - thresholdBps)
+    };
   }
 
   const api = {

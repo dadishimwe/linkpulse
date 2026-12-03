@@ -201,6 +201,13 @@ kbd { border: 1px solid var(--line-strong); border-radius: 3px; padding: 1px 4px
 .capacity-control small { color: var(--muted-2); font: 7px var(--mono); }
 .empty-card { grid-column: 1/-1; border: 1px dashed var(--line-strong); border-radius: 6px; padding: 21px; color: var(--muted); text-align: center; font-size: 9px; }
 .threshold-panel { padding: 15px; margin: 0 0 22px; scroll-margin-top: 75px; }
+.threshold-chart-block { margin-top: 14px; border: 1px solid var(--line); border-radius: 7px; background: var(--surface-2); padding: 12px 13px 10px; }
+.threshold-chart-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 8px; }
+.threshold-chart-head strong { font-size: 12px; font-weight: 600; letter-spacing: -.2px; }
+.threshold-chart-head span { color: var(--muted); font: 8px var(--mono); }
+.threshold-chart-legend { margin: 0 0 4px; }
+.threshold-chart-area { height: 230px; margin-top: 0; }
+.threshold-chart-block .threshold-chart-note { margin: 8px 0 0; border: 0; padding: 0; color: var(--muted); font-size: 9px; }
 .threshold-header { align-items: start; } .threshold-header h2 { margin: 4px 0 0; }
 .threshold-controls { display: flex; align-items: end; gap: 7px; }
 .threshold-controls label { display: flex; flex-direction: column; gap: 4px; color: var(--muted); font: 7px var(--mono); letter-spacing: .04em; }
@@ -209,6 +216,7 @@ kbd { border: 1px solid var(--line-strong); border-radius: 3px; padding: 1px 4px
 .number-unit input { width: 68px; border: 0; outline: 0; background: transparent; color: var(--text); font: 9px var(--mono); }
 .number-unit small { color: var(--muted-2); font: 7px var(--mono); }
 .threshold-summary { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 7px; margin-top: 13px; }
+.threshold-summary[data-mode="both"] { grid-template-columns: repeat(4,minmax(0,1fr)); }
 .threshold-summary > div { border: 1px solid var(--line); background: var(--surface-2); border-radius: 5px; min-height: 57px; padding: 8px; display: flex; flex-direction: column; gap: 5px; }
 .threshold-summary span { color: var(--muted); font-size: 8px; } .threshold-summary strong { font: 500 12px var(--mono); } .threshold-summary small { color: var(--muted-2); font: 7px var(--mono); line-height: 1.4; }
 .breach-heading { display: flex; align-items: center; justify-content: space-between; margin: 13px 0 5px; }
@@ -466,7 +474,7 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
           <div class="split-charts hidden" id="splitCharts"></div>
           <div class="chart-axis-foot"><span id="chartStartLabel">—</span><span class="axis-note"><span class="axis-line"></span> bits/s · auto-scaled</span><span id="chartEndLabel">—</span></div>
           <div class="chart-note"><span class="note-info">i</span><span>Original timelines are preserved. Combined values are linearly interpolated only within each file's coverage; usage is estimated between adjacent samples.</span></div>
-          <div class="threshold-chart-note" id="thresholdChartNote">Threshold target is Combined.</div>
+          <div class="threshold-chart-note" id="thresholdChartNote">Threshold applies per direction (↓ and ↑ separately).</div>
         </section>
 
         <section class="link-section" aria-labelledby="linkBreakdownTitle">
@@ -475,12 +483,18 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
         </section>
 
         <section class="threshold-panel panel" id="thresholds" aria-labelledby="thresholdTitle">
-          <div class="panel-header threshold-header"><div><div class="eyebrow">CAPACITY WATCH</div><h2 id="thresholdTitle">Above-threshold traffic</h2><p class="panel-subtitle">Estimated volume while the selected rate exceeded the limit.</p></div>
-            <div class="threshold-controls"><label>Limit <span class="number-unit"><input type="number" id="thresholdInput" min="0" step="0.1" value="50"><small>Mbps</small></span></label><label>Apply to<select id="thresholdTarget"><option value="download">Download</option><option value="upload">Upload</option><option value="combined" selected>Combined</option></select></label><button class="button button-small button-primary" id="thresholdApply" type="button">Apply</button></div>
+          <div class="panel-header threshold-header"><div><div class="eyebrow">CAPACITY WATCH</div><h2 id="thresholdTitle">Above-threshold traffic</h2><p class="panel-subtitle">Excess beyond a per-direction capacity — e.g. 600 Mbps download and 600 Mbps upload, not 600 summed.</p></div>
+            <div class="threshold-controls"><label>Limit <span class="number-unit"><input type="number" id="thresholdInput" min="0" step="0.1" value="50"><small>Mbps</small></span></label><label>Apply to<select id="thresholdTarget"><option value="download">Download only</option><option value="upload">Upload only</option><option value="both" selected>Both (↓ + ↑)</option></select></label><button class="button button-small button-primary" id="thresholdApply" type="button">Apply</button></div>
           </div>
-          <div class="threshold-summary"><div><span>Range peak</span><strong id="thresholdPeak">0 b/s</strong></div><div><span>Peak above limit</span><strong id="thresholdPeakAbove">—</strong></div><div><span>Full-rate volume while above</span><strong id="thresholdVolume">0 B</strong></div><div><span id="breachCount">0 intervals</span><small id="thresholdTargetCaption">50 Mbps · Combined · full rate counted during breach</small></div></div>
-          <div class="breach-heading"><strong>Breach timeline</strong><span>Crossings interpolated between adjacent samples</span></div><ol class="breach-list" id="breachList"><li class="breach-empty">No above-threshold interval in this range.</li></ol>
-          <p class="threshold-method" id="thresholdMethod">Volume uses the full measured rate only during above-threshold portions (not excess-only). A per-link capacity can be entered below to estimate utilization.</p>
+          <div class="threshold-summary" id="thresholdSummary"><div><span>Range peak</span><strong>0 b/s</strong></div><div><span>Peak excess</span><strong>—</strong></div><div><span>Excess volume</span><strong>0 B</strong></div><div><span>0 intervals</span><small id="thresholdTargetCaption">50 Mbps · both directions · excess only</small></div></div>
+          <div class="threshold-chart-block">
+            <div class="threshold-chart-head"><strong>Capacity vs throughput</strong><span id="thresholdChartCaption">Dashed line = capacity limit on each direction shown</span></div>
+            <div class="chart-legend threshold-chart-legend" id="thresholdChartLegend"></div>
+            <div class="chart-area threshold-chart-area" id="thresholdChartArea"><canvas id="thresholdChart" aria-label="Capacity threshold chart" role="img"></canvas></div>
+            <p class="threshold-chart-note" id="thresholdChartLocalNote">Wherever a series rises above the dashed line is excess capacity demand.</p>
+          </div>
+          <div class="breach-heading"><strong>Breach timeline</strong><span>Excess volume per interval · crossings interpolated</span></div><ol class="breach-list" id="breachList"><li class="breach-empty">No above-threshold interval in this range.</li></ol>
+          <p class="threshold-method" id="thresholdMethod">A limit is applied to combined Download and combined Upload separately. Excess volume integrates only (rate − limit) while above the limit.</p>
         </section>
 
         <section class="same-period-section panel" aria-labelledby="samePeriodTitle">
@@ -509,7 +523,7 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
   <input type="file" id="downloadInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden>
   <input type="file" id="uploadInput" accept=".csv,.tsv,text/csv,text/tab-separated-values" hidden>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
-  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-modal"><button class="modal-close" id="closeHelp" type="button" aria-label="Close">×</button><div class="modal-mark">⌑</div><div class="eyebrow">PRIVACY BY DESIGN</div><h2 id="helpTitle">Your traffic data stays in this browser.</h2><p>CSV files are parsed on your device and saved in this browser's IndexedDB when available. LinkPulse has no account, cloud sync, analytics, or live polling; CSV contents are never sent to a server.</p><p>Each direction keeps its own timestamps. Combined views interpolate only inside observed coverage and never extrapolate. Usage is an estimate based on the trapezoidal rule. Threshold volume counts the full rate only during above-threshold portions.</p><div class="shortcut-list"><strong>Keyboard shortcuts</strong><span><kbd>D</kbd> Download <kbd>U</kbd> Upload <kbd>C</kbd> Combined <kbd>X</kbd> Compare</span><span><kbd>1</kbd> 3m <kbd>2</kbd> 15m <kbd>3</kbd> 1h <kbd>4</kbd> 3h <kbd>5</kbd> 24h <kbd>6</kbd> All</span><span><kbd>?</kbd> Help <kbd>Esc</kbd> Close dialog</span></div><button class="button button-primary" id="closeHelpFooter" type="button">Got it</button></div></div>
+  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-modal"><button class="modal-close" id="closeHelp" type="button" aria-label="Close">×</button><div class="modal-mark">⌑</div><div class="eyebrow">PRIVACY BY DESIGN</div><h2 id="helpTitle">Your traffic data stays in this browser.</h2><p>CSV files are parsed on your device and saved in this browser's IndexedDB when available. LinkPulse has no account, cloud sync, analytics, or live polling; CSV contents are never sent to a server.</p><p>Each direction keeps its own timestamps. Combined views interpolate only inside observed coverage and never extrapolate. Usage is an estimate based on the trapezoidal rule. A capacity threshold such as 600 Mbps means 600 on combined Download and 600 on combined Upload separately. Excess volume integrates only (rate − limit) while above the limit.</p><div class="shortcut-list"><strong>Keyboard shortcuts</strong><span><kbd>D</kbd> Download <kbd>U</kbd> Upload <kbd>C</kbd> Combined <kbd>X</kbd> Compare</span><span><kbd>1</kbd> 3m <kbd>2</kbd> 15m <kbd>3</kbd> 1h <kbd>4</kbd> 3h <kbd>5</kbd> 24h <kbd>6</kbd> All</span><span><kbd>?</kbd> Help <kbd>Esc</kbd> Close dialog</span></div><button class="button button-primary" id="closeHelpFooter" type="button">Got it</button></div></div>
 
 <script>
 (function (root) {
@@ -847,9 +861,11 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
   function emptyStats() { return { usageBits: 0, avgBps: 0, peakBps: 0, p95Bps: 0, coverageSeconds: 0, rows: [] }; }
 
   function thresholdUsage(rows, accessor, thresholdBps, start, end) {
-    if (!Number.isFinite(thresholdBps) || thresholdBps < 0) return { intervals: [], volumeBits: 0, peakAboveBps: 0 };
+    if (!Number.isFinite(thresholdBps) || thresholdBps < 0) {
+      return { intervals: [], volumeBits: 0, excessBits: 0, peakAboveBps: 0, peakExcessBps: 0 };
+    }
     const intervals = [];
-    let volumeBits = 0, peakAboveBps = 0;
+    let volumeBits = 0, excessBits = 0, peakAboveBps = 0;
     for (let i = 1; i < (rows?.length || 0); i++) {
       const a = rows[i - 1], b = rows[i];
       if (b.t <= a.t || b.t <= start || a.t >= end) continue;
@@ -870,14 +886,30 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
         else { intervalStart = crossing; startRate = thresholdBps; }
       }
       if (!(intervalEnd > intervalStart)) continue;
-      const bits = ((startRate + endRate) / 2) * ((intervalEnd - intervalStart) / 1000);
+      const seconds = (intervalEnd - intervalStart) / 1000;
+      const fullBits = ((startRate + endRate) / 2) * seconds;
+      const excessStart = Math.max(0, startRate - thresholdBps);
+      const excessEnd = Math.max(0, endRate - thresholdBps);
+      const overBits = ((excessStart + excessEnd) / 2) * seconds;
       const last = intervals[intervals.length - 1];
-      if (last && Math.abs(last.end - intervalStart) < 0.01) { last.end = intervalEnd; last.volumeBits += bits; }
-      else intervals.push({ start: intervalStart, end: intervalEnd, volumeBits: bits });
-      volumeBits += bits;
+      if (last && Math.abs(last.end - intervalStart) < 0.01) {
+        last.end = intervalEnd;
+        last.volumeBits += fullBits;
+        last.excessBits += overBits;
+      } else {
+        intervals.push({ start: intervalStart, end: intervalEnd, volumeBits: fullBits, excessBits: overBits });
+      }
+      volumeBits += fullBits;
+      excessBits += overBits;
       peakAboveBps = Math.max(peakAboveBps, r0 > thresholdBps ? r0 : 0, r1 > thresholdBps ? r1 : 0);
     }
-    return { intervals, volumeBits, peakAboveBps };
+    return {
+      intervals,
+      volumeBits,
+      excessBits,
+      peakAboveBps,
+      peakExcessBps: Math.max(0, peakAboveBps - thresholdBps)
+    };
   }
 
   const api = {
@@ -905,7 +937,7 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
   const state = {
     download: null, upload: null, currentName: 'Current workspace', library: [],
     direction: 'download', chartView: 'overlay', rangePreset: '3h', customRange: null,
-    compareMode: 'previous', customCompare: null, thresholdMbps: 50, thresholdTarget: 'combined',
+    compareMode: 'previous', customCompare: null, thresholdMbps: 50, thresholdTarget: 'both',
     capacities: {}, theme: 'dark', compact: false, selectedLinks: new Set(), tablePage: 0
   };
   let db = null, toastTimer = null, saveTimer = null, chartModel = null;
@@ -1102,7 +1134,8 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
     if (['previous', 'previous-day', 'custom'].includes(prefs.compareMode)) state.compareMode = prefs.compareMode;
     if (prefs.customCompare?.start < prefs.customCompare?.end) state.customCompare = prefs.customCompare;
     if (Number.isFinite(Number(prefs.thresholdMbps)) && Number(prefs.thresholdMbps) >= 0) state.thresholdMbps = Number(prefs.thresholdMbps);
-    if (['download', 'upload', 'combined'].includes(prefs.thresholdTarget)) state.thresholdTarget = prefs.thresholdTarget;
+    if (prefs.thresholdTarget === 'combined') state.thresholdTarget = 'both';
+    else if (['download', 'upload', 'both'].includes(prefs.thresholdTarget)) state.thresholdTarget = prefs.thresholdTarget;
     if (prefs.capacities && typeof prefs.capacities === 'object') state.capacities = prefs.capacities;
     if (prefs.theme === 'light' || prefs.theme === 'dark') state.theme = prefs.theme;
     state.compact = Boolean(prefs.compact);
@@ -1203,9 +1236,8 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
   }
   function rowsInRange(rows, range) { return rows.filter((row) => row.t >= range.start && row.t <= range.end); }
   function rowsForThreshold(target) {
-    if (target === 'download') return rangeSourceRows('download');
     if (target === 'upload') return rangeSourceRows('upload');
-    return commonRows();
+    return rangeSourceRows('download');
   }
   function statsForDirection(direction, range) {
     if (direction === 'download') return C.statsForDataset(state.download, -1, range.start, range.end);
@@ -1233,16 +1265,29 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
   }
   function seriesForSingle(series) { return [{ ...series, dashed: false }]; }
   function chartThresholdVisible() {
-    if (state.direction === 'compare') return state.thresholdTarget !== 'combined';
-    return state.direction === state.thresholdTarget;
+    if (state.thresholdTarget === 'both') return state.direction === 'download' || state.direction === 'upload' || state.direction === 'compare';
+    return state.direction === state.thresholdTarget || (state.direction === 'compare' && (state.thresholdTarget === 'download' || state.thresholdTarget === 'upload'));
+  }
+  function thresholdLabel(target = state.thresholdTarget) {
+    if (target === 'both') return `↓${state.thresholdMbps} + ↑${state.thresholdMbps} Mbps`;
+    if (target === 'download') return `${state.thresholdMbps} Mbps download`;
+    if (target === 'upload') return `${state.thresholdMbps} Mbps upload`;
+    return `${state.thresholdMbps} Mbps`;
   }
   function thresholdChartNote() {
-    if (chartThresholdVisible()) return `Dashed line: ${state.thresholdMbps} Mbps ${state.thresholdTarget} threshold`;
-    if (state.direction === 'compare' && state.thresholdTarget === 'combined') {
-      return 'Combined threshold is drawn on the Combined direction view. Switch to Combined to see its line.';
+    if (state.direction === 'combined') {
+      return `Threshold is per direction (${thresholdLabel()}), not download+upload summed. Switch to Download, Upload, or Compare to see the dashed capacity line.`;
     }
-    const compareHint = state.thresholdTarget === 'combined' ? '' : ' or Compare';
-    return `Threshold target is ${state.thresholdTarget}; switch to that direction${compareHint} to see its line.`;
+    if (chartThresholdVisible()) {
+      if (state.thresholdTarget === 'both' && state.direction === 'compare') {
+        return `Dashed line: ${state.thresholdMbps} Mbps capacity on Download total and Upload total separately (not their sum).`;
+      }
+      if (state.thresholdTarget === 'both') {
+        return `Dashed line: ${state.thresholdMbps} Mbps ${state.direction} capacity (same limit also applies to the other direction).`;
+      }
+      return `Dashed line: ${thresholdLabel()}`;
+    }
+    return `Threshold target is ${thresholdLabel()}; switch to that direction or Compare to see its line.`;
   }
   function drawCanvas(canvas, series, rows, range, main = false, threshold = null) {
     const rect = canvas.getBoundingClientRect();
@@ -1493,46 +1538,113 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
   }
 
   function thresholdAccessor(target) {
-    return target === 'download' ? (row) => row.downTotal : target === 'upload' ? (row) => row.upTotal : (row) => row.combinedTotal;
+    return target === 'upload' ? (row) => row.upTotal : (row) => row.downTotal;
+  }
+  function directionThreshold(direction, range) {
+    const loaded = direction === 'download' ? Boolean(state.download) : Boolean(state.upload);
+    const stats = statsForDirection(direction, range);
+    const result = C.thresholdUsage(rowsForThreshold(direction), thresholdAccessor(direction), state.thresholdMbps * 1e6, range.start, range.end);
+    return { loaded, stats, result, direction };
   }
   function renderThreshold(range) {
     $('#thresholdInput').value = String(state.thresholdMbps);
-    $('#thresholdTarget').value = state.thresholdTarget;
-    const threshold = state.thresholdMbps * 1e6;
-    const accessor = thresholdAccessor(state.thresholdTarget);
-    const targetLoaded = state.thresholdTarget === 'download' ? Boolean(state.download)
-      : state.thresholdTarget === 'upload' ? Boolean(state.upload)
-      : Boolean(state.download || state.upload);
-    const stats = state.thresholdTarget === 'download' ? statsForDirection('download', range)
-      : state.thresholdTarget === 'upload' ? statsForDirection('upload', range) : statsForDirection('combined', range);
-    const result = C.thresholdUsage(rowsForThreshold(state.thresholdTarget), accessor, threshold, range.start, range.end);
-    $('#thresholdPeak').textContent = targetLoaded ? formatRate(stats.peakBps) : 'Not loaded';
-    $('#thresholdPeakAbove').textContent = result.peakAboveBps ? formatRate(result.peakAboveBps) : '—';
-    $('#thresholdVolume').textContent = formatUsage(result.volumeBits);
-    $('#breachCount').textContent = `${result.intervals.length} ${result.intervals.length === 1 ? 'interval' : 'intervals'}`;
+    $('#thresholdTarget').value = state.thresholdTarget === 'combined' ? 'both' : state.thresholdTarget;
+    const summary = $('#thresholdSummary');
     const list = $('#breachList');
-    list.innerHTML = !targetLoaded
-      ? `<li class="breach-empty">Load a ${state.thresholdTarget} dataset to evaluate this threshold.</li>`
-      : result.intervals.length
-        ? result.intervals.map((item) => `<li><time>${escapeHtml(prettyDate(item.start))} → ${escapeHtml(prettyDate(item.end))}</time><span>${escapeHtml(shortDuration(item.end - item.start))}</span><strong>${escapeHtml(formatUsage(item.volumeBits))}</strong></li>`).join('')
-        : '<li class="breach-empty">No above-threshold interval in this range.</li>';
-    let caption = `${state.thresholdMbps} Mbps · ${state.thresholdTarget} · full rate counted during breach`;
-    let overlapNote = 'Volume uses the full measured rate only during above-threshold portions (not excess-only). A per-link capacity can be entered below to estimate utilization.';
-    if (state.thresholdTarget === 'combined' && state.download && state.upload) {
-      const downBreach = C.thresholdUsage(rowsForThreshold('download'), thresholdAccessor('download'), threshold, range.start, range.end);
-      const upBreach = C.thresholdUsage(rowsForThreshold('upload'), thresholdAccessor('upload'), threshold, range.start, range.end);
-      caption += ` · ↓ ${formatUsage(downBreach.volumeBits)} · ↑ ${formatUsage(upBreach.volumeBits)} on each direction independently`;
-      const overlapStart = Math.max(state.download.minTime, state.upload.minTime);
-      const overlapEnd = Math.min(state.download.maxTime, state.upload.maxTime);
-      const hasOverlap = overlapEnd > overlapStart;
-      overlapNote = hasOverlap
-        ? `Combined breaches use the overlapping coverage (${prettyDate(overlapStart)} – ${prettyDate(overlapEnd)}). Independent Download/Upload breach volumes above count each direction on its own timeline. Volume uses the full measured rate only during above-threshold portions (not excess-only).`
-        : 'Combined breaches need overlapping Download and Upload coverage. Independent Download/Upload breach volumes above still count each direction on its own timeline.';
-    } else if (!targetLoaded) {
-      overlapNote = `Import a ${state.thresholdTarget} CSV to measure above-threshold volume for this target.`;
+    const targets = state.thresholdTarget === 'both'
+      ? ['download', 'upload']
+      : [state.thresholdTarget === 'upload' ? 'upload' : 'download'];
+    const reports = targets.map((direction) => directionThreshold(direction, range));
+    const anyLoaded = reports.some((item) => item.loaded);
+    const totalExcess = reports.reduce((sum, item) => sum + (item.loaded ? item.result.excessBits : 0), 0);
+    const totalIntervals = reports.reduce((sum, item) => sum + (item.loaded ? item.result.intervals.length : 0), 0);
+    const arrow = (direction) => (direction === 'upload' ? '↑' : '↓');
+
+    summary.dataset.mode = state.thresholdTarget === 'both' ? 'both' : 'single';
+    if (state.thresholdTarget === 'both') {
+      const down = reports[0], up = reports[1];
+      summary.innerHTML = `
+        <div><span>↓ Range peak</span><strong>${down.loaded ? escapeHtml(formatRate(down.stats.peakBps)) : 'Not loaded'}</strong></div>
+        <div><span>↓ Peak excess</span><strong>${down.loaded && down.result.peakExcessBps ? escapeHtml(formatRate(down.result.peakExcessBps)) : '—'}</strong><small>above ${state.thresholdMbps} Mbps download</small></div>
+        <div><span>↓ Excess volume</span><strong>${down.loaded ? escapeHtml(formatUsage(down.result.excessBits)) : '—'}</strong><small>beyond ${state.thresholdMbps} Mbps download</small></div>
+        <div><span>↑ Range peak</span><strong>${up.loaded ? escapeHtml(formatRate(up.stats.peakBps)) : 'Not loaded'}</strong></div>
+        <div><span>↑ Peak excess</span><strong>${up.loaded && up.result.peakExcessBps ? escapeHtml(formatRate(up.result.peakExcessBps)) : '—'}</strong><small>above ${state.thresholdMbps} Mbps upload</small></div>
+        <div><span>↑ Excess volume</span><strong>${up.loaded ? escapeHtml(formatUsage(up.result.excessBits)) : '—'}</strong><small>beyond ${state.thresholdMbps} Mbps upload</small></div>
+        <div><span>Total excess volume</span><strong>${anyLoaded ? escapeHtml(formatUsage(totalExcess)) : '—'}</strong><small>↓+↑ beyond capacity</small></div>
+        <div><span>${totalIntervals} ${totalIntervals === 1 ? 'interval' : 'intervals'}</span><small id="thresholdTargetCaption">${escapeHtml(thresholdLabel())} · excess only (rate − limit)</small></div>`;
+    } else {
+      const report = reports[0];
+      summary.innerHTML = `
+        <div><span>Range peak</span><strong>${report.loaded ? escapeHtml(formatRate(report.stats.peakBps)) : 'Not loaded'}</strong></div>
+        <div><span>Peak excess</span><strong>${report.loaded && report.result.peakExcessBps ? escapeHtml(formatRate(report.result.peakExcessBps)) : '—'}</strong><small>max rate − ${state.thresholdMbps} Mbps</small></div>
+        <div><span>Excess volume</span><strong>${report.loaded ? escapeHtml(formatUsage(report.result.excessBits)) : '—'}</strong><small>beyond the ${state.thresholdMbps} Mbps ${report.direction} capacity</small></div>
+        <div><span id="breachCount">${report.loaded ? report.result.intervals.length : 0} ${report.loaded && report.result.intervals.length === 1 ? 'interval' : 'intervals'}</span><small id="thresholdTargetCaption">${escapeHtml(thresholdLabel())} · excess only (rate − limit)</small></div>`;
     }
-    $('#thresholdTargetCaption').textContent = caption;
-    $('#thresholdMethod').textContent = overlapNote;
+
+    const rows = [];
+    reports.forEach((report) => {
+      if (!report.loaded) {
+        rows.push(`<li class="breach-empty">Load ${report.direction} data to evaluate the ${state.thresholdMbps} Mbps ${report.direction} capacity.</li>`);
+        return;
+      }
+      report.result.intervals.forEach((item) => {
+        rows.push(`<li><time>${arrow(report.direction)} ${escapeHtml(prettyDate(item.start))} → ${escapeHtml(prettyDate(item.end))}</time><span>${escapeHtml(shortDuration(item.end - item.start))}</span><strong>${escapeHtml(formatUsage(item.excessBits))}</strong></li>`);
+      });
+    });
+    if (!rows.length) list.innerHTML = '<li class="breach-empty">No above-threshold interval in this range.</li>';
+    else if (rows.every((row) => row.includes('breach-empty')) && !anyLoaded) list.innerHTML = rows.join('');
+    else {
+      const breachRows = rows.filter((row) => !row.includes('breach-empty'));
+      list.innerHTML = breachRows.length ? breachRows.join('') : '<li class="breach-empty">No above-threshold interval in this range.</li>';
+    }
+
+    $('#thresholdMethod').textContent = state.thresholdTarget === 'both'
+      ? `A ${state.thresholdMbps} Mbps limit is applied to combined Download and combined Upload separately (not to download+upload summed). Peak excess is max(rate) − limit. Excess volume integrates only (rate − limit) while above — the traffic a ${state.thresholdMbps}/${state.thresholdMbps} Mbps capacity would not cover.`
+      : `Peak excess is max(${state.thresholdTarget} rate) − ${state.thresholdMbps} Mbps. Excess volume integrates only (rate − limit) while above the limit — the traffic that capacity would not cover.`;
+    renderThresholdChart(range);
+  }
+
+  function renderThresholdChart(range) {
+    const canvas = $('#thresholdChart');
+    const legend = $('#thresholdChartLegend');
+    const note = $('#thresholdChartLocalNote');
+    const caption = $('#thresholdChartCaption');
+    const threshold = state.thresholdMbps * 1e6;
+    const series = [];
+    if (state.thresholdTarget !== 'upload' && state.download) {
+      series.push({ name: 'Download total', color: '#61b9ff', dashed: false, get: (row) => row.downTotal });
+    }
+    if (state.thresholdTarget !== 'download' && state.upload) {
+      series.push({ name: 'Upload total', color: '#ffa871', dashed: false, get: (row) => row.upTotal });
+    }
+    const rows = state.thresholdTarget === 'both'
+      ? rowsInRange(commonRows(), range)
+      : rowsInRange(rowsForThreshold(state.thresholdTarget === 'upload' ? 'upload' : 'download'), range);
+    legend.replaceChildren();
+    series.forEach((item) => {
+      const button = document.createElement('div');
+      button.className = 'legend-item';
+      button.innerHTML = `<span class="legend-swatch" style="--legend-color:${item.color}"></span><span>${escapeHtml(item.name)}</span>`;
+      legend.appendChild(button);
+    });
+    const limitChip = document.createElement('div');
+    limitChip.className = 'legend-item';
+    limitChip.innerHTML = `<span class="legend-swatch" style="--legend-color:#ffbc70;border-top:1px dashed #ffbc70;height:0;background:transparent;width:14px"></span><span>Capacity ${escapeHtml(String(state.thresholdMbps))} Mbps</span>`;
+    legend.appendChild(limitChip);
+    drawCanvas(canvas, series, rows, range, true, series.length ? threshold : null);
+    if (!series.length) {
+      caption.textContent = 'Import Download and/or Upload data to plot capacity against throughput';
+      note.textContent = 'The dashed capacity line appears once a matching direction is loaded.';
+      return;
+    }
+    if (state.thresholdTarget === 'both') {
+      caption.textContent = `Same ${state.thresholdMbps} Mbps limit on Download total and Upload total (not their sum)`;
+      note.textContent = `Anywhere either line sits above the dashed ${state.thresholdMbps} Mbps mark is excess for that direction — peak excess and excess GB/TB are summarized above.`;
+    } else {
+      const label = state.thresholdTarget === 'upload' ? 'Upload' : 'Download';
+      caption.textContent = `${state.thresholdMbps} Mbps capacity on ${label} total`;
+      note.textContent = `Wherever ${label} total rises above the dashed line is excess beyond a ${state.thresholdMbps} Mbps ${label.toLowerCase()} capacity.`;
+    }
   }
 
   function explorerRows(range, searchFiltered = true) {
@@ -1692,7 +1804,10 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
   function applyThreshold() {
     const value = Number($('#thresholdInput').value);
     if (!Number.isFinite(value) || value < 0 || value > 1000000) { showToast('Enter a threshold from 0 to 1,000,000 Mbps.'); return; }
-    state.thresholdMbps = value; state.thresholdTarget = $('#thresholdTarget').value; persistNow(); renderDashboard();
+    let target = $('#thresholdTarget').value;
+    if (target === 'combined') target = 'both';
+    if (!['download', 'upload', 'both'].includes(target)) { showToast('Choose Download, Upload, or Both directions.'); return; }
+    state.thresholdMbps = value; state.thresholdTarget = target; persistNow(); renderDashboard();
   }
   function saveNamedWorkspace() {
     const name = $('#workspaceLibraryName').value.trim();
@@ -1800,7 +1915,14 @@ body.compact .threshold-panel, body.compact .compare-section, body.compact .same
       const ranges = { '1': '3m', '2': '15m', '3': '1h', '4': '3h', '5': '24h', '6': 'all' };
       if (ranges[key]) setRange(ranges[key]);
     });
-    window.addEventListener('resize', () => { clearTimeout(window.__lpResize); window.__lpResize = setTimeout(() => renderChart(getRange()), 120); });
+    window.addEventListener('resize', () => {
+      clearTimeout(window.__lpResize);
+      window.__lpResize = setTimeout(() => {
+        const range = getRange();
+        renderChart(range);
+        renderThresholdChart(range);
+      }, 120);
+    });
   }
 
   async function initialize() {

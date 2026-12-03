@@ -10,7 +10,7 @@
 
 - [x] **Compare Download and Upload over the same selected period.** Report Download and Upload usage, average throughput, sampled peak, 95th percentile, total usage, and upload share/asymmetry for the same start/end range. Preserve the existing comparison of a selected time period against the previous period, previous day, or a custom time period.
 
-- [x] **Configure and inspect a global Mbps threshold.** Let the user set one threshold in Mbps and select Download, Upload, or Combined as its target; persist the setting locally. Draw a dashed threshold on the applicable chart and report the selected series' range peak, peak above threshold, and estimated volume while the rate exceeded the threshold. Count full rate only during above-threshold portions, finding crossings by interpolation; label this method explicitly. List each breach's start, end, duration and estimated full-rate volume.
+- [x] **Configure and inspect a global Mbps capacity threshold.** Let the user set one threshold in Mbps and select Download, Upload, or Both (same limit on combined Download and combined Upload separately — not download+upload summed); persist locally. Draw a dashed capacity line on Download, Upload, and Compare charts. Report range peak, peak excess (`max rate − limit`), excess volume integrating only `(rate − limit)` while above, and a breach timeline with excess per interval.
 
 - [x] **Show per-link capacity utilization.** Allow a local maximum-capacity value in Mbps for each link; display peak utilization against that capacity without inventing a capacity when none is entered.
 
