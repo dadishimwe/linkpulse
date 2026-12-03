@@ -1,0 +1,805 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#08090b">
+  <meta name="description" content="Private, local-first bandwidth analytics for multi-link CSVs.">
+  <title>LinkPulse — Network Traffic</title>
+  <style>
+:root{color-scheme:dark;--bg:#08090b;--surface:#0d0f12;--surface-2:#101317;--surface-3:#14181d;--line:#22262d;--line-2:#2c313a;--text:#f2f4f6;--muted:#8b929c;--muted-2:#606771;--mint:#57e3a3;--mint-2:#a1ffd1;--purple:#a88bfa;--orange:#ffa871;--blue:#61b9ff;--red:#ff717d;--mono:'DM Mono',ui-monospace,SFMono-Regular,Menlo,monospace;--sans:Inter,-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;--radius:10px;}
+*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:84px}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);font-size:13px;line-height:1.45;-webkit-font-smoothing:antialiased}button,input,select{font:inherit}button{color:inherit;cursor:pointer}button:focus-visible,input:focus-visible,select:focus-visible{outline:2px solid var(--mint);outline-offset:2px}::selection{background:#145b41;color:#fff}.app-shell{min-height:100vh}.topbar{height:62px;position:sticky;top:0;z-index:20;display:flex;align-items:center;padding:0 27px;border-bottom:1px solid #1d2025;background:rgba(8,9,11,.92);backdrop-filter:blur(16px)}.brand{display:flex;align-items:center;gap:10px;min-width:214px;color:var(--text);text-decoration:none}.brand-mark{width:22px;height:22px;border:1px solid #3b4e47;border-radius:6px;display:flex;align-items:center;justify-content:center;gap:2px;transform:rotate(-1deg)}.brand-mark span{width:2px;border-radius:4px;background:var(--mint);display:block}.brand-mark span:nth-child(1){height:6px}.brand-mark span:nth-child(2){height:11px}.brand-mark span:nth-child(3){height:15px}.brand-mark span:nth-child(4){height:8px}.brand-name{font-weight:600;font-size:15px;letter-spacing:-.5px}.brand-name span{color:#858b95;font-weight:500}.topbar-context{display:flex;align-items:center;gap:11px;color:#a1a7af;font-size:12px}.slash{color:#555d67;font-family:var(--mono);font-size:14px}.context-dot{height:3px;width:3px;background:#505761;border-radius:50%;margin:0 1px}.topbar-actions{margin-left:auto;display:flex;align-items:center;gap:15px}.local-badge{display:flex;align-items:center;gap:7px;font:10px var(--mono);letter-spacing:.06em;color:#a8b1ba;border:1px solid #29322e;border-radius:20px;padding:6px 9px}.live-dot,.coverage-pulse{width:6px;height:6px;border-radius:50%;background:var(--mint);box-shadow:0 0 9px #57e3a366;display:inline-block}.icon-button{width:25px;height:25px;border:1px solid #31363e;background:transparent;color:#a6adb7;border-radius:50%;font-size:12px;line-height:1}.avatar{border:1px solid #343941;border-radius:50%;background:#171a1f;color:#c3cad0;width:27px;height:27px;font:10px var(--mono)}.workspace{display:flex;align-items:stretch;min-height:calc(100vh - 62px)}.sidebar{width:220px;flex:0 0 220px;position:fixed;top:62px;bottom:0;left:0;padding:26px 14px 17px 17px;background:#090a0c;border-right:1px solid #1d2025;display:flex;flex-direction:column;z-index:5}.workspace-label{color:#69717b;font:9px var(--mono);letter-spacing:.1em;margin:0 9px 10px;display:flex;align-items:center;justify-content:space-between}.nav-item{width:100%;height:35px;display:flex;align-items:center;gap:11px;padding:0 10px;background:transparent;border:0;border-radius:6px;text-align:left;color:#9299a3;font-size:12px;margin:1px 0}.nav-item:hover{background:#111418;color:#e5e8eb}.nav-item.active{color:#f1f4f5;background:#15191d}.nav-icon{width:14px;height:14px;position:relative;color:currentColor;opacity:.8}.grid-icon:before{content:'';position:absolute;inset:1px;border:1px solid currentColor;border-radius:2px;background:linear-gradient(90deg,transparent 47%,currentColor 48%,currentColor 53%,transparent 54%),linear-gradient(transparent 47%,currentColor 48%,currentColor 53%,transparent 54%)}.compare-icon{display:flex;align-items:end;gap:2px}.compare-icon i{width:4px;border:1px solid currentColor;border-bottom:0;border-radius:2px 2px 0 0;height:8px}.compare-icon i:last-child{height:12px}.table-icon{border:1px solid currentColor;border-radius:2px;display:flex;flex-direction:column;justify-content:space-evenly;padding:2px}.table-icon i{height:1px;width:100%;background:currentColor}.side-rule{height:1px;background:#20242a;margin:19px 9px 18px}.side-count{border:1px solid #2b3037;border-radius:4px;padding:1px 5px;font-size:9px;color:#9299a1}.sidebar-links{display:flex;flex-direction:column;gap:2px}.sidebar-link{height:30px;border:0;background:transparent;display:flex;align-items:center;gap:9px;padding:0 10px;color:#a0a6ae;text-align:left;font-size:11px;border-radius:5px}.sidebar-link:hover{background:#111418}.sidebar-link .link-color{width:6px;height:6px;border-radius:2px;background:var(--link-color)}.sidebar-link .link-state{margin-left:auto;color:#555e68;font:9px var(--mono)}.sidebar-add{height:30px;border:1px dashed #343941;border-radius:5px;background:transparent;text-align:left;padding:0 9px;color:#8f969f;font-size:11px;margin:8px 0 0}.sidebar-add span{font-size:15px;vertical-align:-1px;margin-right:6px;color:#bdc3c9}.sidebar-spacer{flex:1;min-height:22px}.privacy-card{display:flex;gap:10px;background:#101612;border:1px solid #1d3026;border-radius:7px;padding:11px 10px;margin:12px 0 18px}.privacy-icon{width:18px;height:18px;border:1px solid #315541;border-radius:50%;color:var(--mint);display:grid;place-items:center;font-size:13px;flex-shrink:0}.privacy-card strong{font-size:10px;font-weight:600;color:#d6eee2}.privacy-card p{color:#808b84;font-size:9px;line-height:1.5;margin:4px 0 0}.sidebar-footer{font:8px var(--mono);letter-spacing:.07em;color:#58616b;padding:0 7px}.sidebar-footer span{color:#768178}.main-content{margin-left:220px;width:calc(100% - 220px);max-width:1530px;padding:35px clamp(24px,3.1vw,48px) 24px}.page-heading{display:flex;align-items:end;justify-content:space-between;margin:0 0 24px}.eyebrow,.section-kicker{font:9px var(--mono);letter-spacing:.11em;color:#858d98}.eyebrow{display:flex;align-items:center;gap:7px}.eyebrow-mark{width:6px;height:6px;background:var(--mint);border-radius:1px;transform:rotate(45deg)}h1{font-size:27px;letter-spacing:-1.05px;font-weight:600;margin:8px 0 3px}h2{font-size:16px;letter-spacing:-.35px;font-weight:600;margin:5px 0 0}.subtitle,.panel-subtitle{margin:4px 0 0;color:#777f89;font-size:11px}.heading-actions{display:flex;gap:8px}.button{height:34px;padding:0 12px;border:1px solid #30353d;border-radius:6px;background:#111317;color:#e3e6e9;font-size:11px;font-weight:500;transition:background .15s,border-color .15s}.button:hover{background:#191d22;border-color:#454c56}.button-primary{background:#e8efeb;color:#111713;border-color:#e8efeb;font-weight:600}.button-primary:hover{background:#c5f5db;border-color:#c5f5db}.button-secondary{background:#111316}.download-icon,.upload-icon{font-size:14px;margin-right:7px}.upload-icon{display:inline-block;transform:rotate(180deg)}.dataset-strip{height:54px;border:1px solid #252a31;border-radius:7px;background:linear-gradient(100deg,#101317,#0e1013);display:flex;align-items:center;padding:0 13px;margin-bottom:13px}.dataset-main{display:flex;align-items:center;gap:10px}.file-glyph{width:29px;height:30px;background:#151a18;border:1px solid #263930;border-radius:5px;color:#72dba8;font:8px var(--mono);display:grid;place-items:center}.dataset-name{font-size:11px;color:#e4e7e8;font-weight:500}.dataset-sub{font-size:9px;color:#777f89;margin-top:2px}.dataset-coverage{margin-left:auto;display:flex;align-items:center;gap:8px;color:#a1a9b1;font:9px var(--mono)}.coverage-pulse{width:5px;height:5px}.range-panel{display:flex;align-items:center;min-height:66px;border:1px solid #24282f;border-radius:7px;background:#0d0f12;padding:11px 13px;margin-bottom:13px;gap:16px}.range-left{display:flex;align-items:center;gap:16px}.range-left .section-kicker{font-size:8px;white-space:nowrap;color:#78808a}.range-pills{display:flex;align-items:center;gap:3px}.range-pill{height:27px;min-width:37px;padding:0 9px;border:1px solid transparent;background:transparent;border-radius:5px;color:#858d97;font:10px var(--mono);transition:.12s}.range-pill:hover{background:#171b20;color:#dce0e3}.range-pill.active{color:#f2f4f5;background:#20242a;border-color:#2e333b}.range-right{margin-left:auto;display:flex;align-items:center;gap:9px;color:#858d97;font-size:9px;white-space:nowrap}.range-context{color:#707985}.range-divider{height:12px;width:1px;background:#30343a}.range-samples{font-family:var(--mono);font-size:9px}.range-samples b{color:#b6bdc5;font-weight:400}.range-custom{display:flex;align-items:center;gap:7px;margin-left:auto}.range-custom label,.compare-custom label{font-size:8px;color:#727a84;display:flex;align-items:center;gap:5px}.range-custom input,.compare-custom input{width:153px;height:28px;padding:0 6px;border:1px solid #2e333a;border-radius:4px;background:#111418;color:#d7dce0;font:9px var(--mono);color-scheme:dark}.range-arrow{color:#5f6770;font:12px var(--mono)}.apply-range{height:27px;padding:0 9px;border:1px solid #3b5347;border-radius:4px;background:#15221b;color:#a7edc8;font-size:9px}.apply-range:hover{background:#1c3226}.hidden{display:none!important}.metric-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:10px;margin-bottom:13px}.metric-card{position:relative;min-height:111px;overflow:hidden;padding:13px 14px 12px;border:1px solid #24282f;border-radius:7px;background:linear-gradient(145deg,#101215,#0d0f12)}.metric-primary{border-color:#284234;background:linear-gradient(145deg,#111a15,#0e1210)}.metric-top{display:flex;align-items:center;justify-content:space-between;color:#858c95;font:8px var(--mono);letter-spacing:.08em}.metric-icon{font-size:15px;color:#616973;line-height:1}.metric-primary .metric-icon{color:#60ba8d}.metric-value{font:500 23px var(--mono);letter-spacing:-1.1px;color:#f0f3f4;margin:10px 0 8px;line-height:1}.metric-primary .metric-value{color:#c4f5da}.metric-foot{display:flex;align-items:center;gap:6px;color:#818992;font-size:9px}.metric-dot{width:6px;height:6px;border-radius:50%;display:inline-block;flex:none}.metric-dot.mint{background:var(--mint)}.metric-dot.purple{background:var(--purple)}.metric-dot.orange{background:var(--orange)}.metric-dot.blue{background:var(--blue)}.metric-foot-note{margin-left:auto;color:#5e7869;font:8px var(--mono)}.sparkline{height:24px;position:absolute;right:6px;bottom:0;width:96px;opacity:.23;overflow:hidden}.sparkline svg{width:100%;height:100%}.panel{border:1px solid #24282f;border-radius:8px;background:#0c0e11}.chart-panel{padding:16px 17px 10px;margin-bottom:25px}.panel-header{display:flex;align-items:center;justify-content:space-between;gap:16px}.panel-title-row{display:flex;align-items:center;gap:10px}.panel-title-row h2{margin:0}.live-tag{font:8px var(--mono);letter-spacing:.08em;color:#719b83;border:1px solid #28392f;border-radius:3px;padding:3px 5px;display:flex;align-items:center;gap:5px}.live-tag .live-dot{width:4px;height:4px}.chart-controls{display:flex;align-items:center;gap:2px;border:1px solid #282d34;background:#101216;padding:3px;border-radius:5px}.view-button{border:0;border-radius:3px;background:transparent;color:#828a94;height:24px;padding:0 8px;font-size:9px}.view-button:hover{color:#e1e6e8}.view-button.active{background:#252a31;color:#eef0f2}.chart-legend{display:flex;align-items:center;gap:15px;margin:15px 0 2px;flex-wrap:wrap}.legend-item{display:flex;align-items:center;gap:6px;border:0;background:transparent;padding:2px 0;color:#969da6;font:9px var(--mono)}.legend-item.disabled{opacity:.35}.legend-swatch{width:13px;height:2px;background:var(--legend-color);border-radius:4px}.legend-swatch.combined{height:2px;background:linear-gradient(90deg,#eff4f1 0 70%,transparent 70% 100%);background-size:5px 2px}.chart-area{position:relative;width:100%;height:250px;margin-top:2px}.chart-area canvas{display:block;width:100%;height:100%;touch-action:pan-y}.chart-tooltip{position:absolute;z-index:2;pointer-events:none;min-width:128px;padding:8px 10px;border:1px solid #353b43;border-radius:5px;background:rgba(17,20,24,.97);box-shadow:0 8px 26px #0008;color:#e3e7e9;font-size:9px}.tooltip-time{color:#8d959f;font:8px var(--mono);padding-bottom:4px;margin-bottom:5px;border-bottom:1px solid #292e34}.tooltip-row{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:2px 0}.tooltip-key{display:flex;align-items:center;gap:5px;color:#b6bdc4}.tooltip-key i{width:5px;height:5px;border-radius:50%;background:var(--tooltip-color)}.tooltip-value{font:9px var(--mono);color:#f4f6f5}.chart-axis-foot{display:flex;align-items:center;justify-content:space-between;color:#737b85;font:8px var(--mono);margin-top:2px}.axis-note{display:flex;align-items:center;gap:6px;color:#68717a}.axis-line{width:14px;height:1px;background:#48515a}.chart-note{display:flex;align-items:center;gap:7px;color:#68717a;border-top:1px solid #1e2228;padding-top:9px;margin-top:10px;font-size:9px}.note-info{display:grid;place-items:center;width:12px;height:12px;border:1px solid #414851;border-radius:50%;font:8px var(--mono);color:#99a2ad}.split-charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:14px}.mini-chart{min-width:0;border:1px solid #22272d;border-radius:6px;background:#0a0c0e;padding:10px}.mini-chart-title{font-size:10px;color:#d5dadd;display:flex;align-items:center;gap:7px}.mini-chart-title .legend-swatch{width:8px;height:8px;border-radius:2px}.mini-chart canvas{width:100%;height:135px;display:block;margin-top:6px}.section-heading{display:flex;align-items:end;justify-content:space-between;margin:0 0 12px}.section-heading h2{font-size:17px;margin:6px 0 0}.section-caption{color:#7b838d;font-size:9px}.link-section{margin:0 0 28px}.link-cards{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:9px}.link-card{background:#0d0f12;border:1px solid #24282f;border-radius:7px;padding:12px 13px;min-width:0}.link-card-head{display:flex;align-items:center;gap:7px;color:#d5dade;font-size:10px}.link-card-color{width:7px;height:7px;background:var(--link-color);border-radius:2px}.link-card-tag{margin-left:auto;color:#68717a;font:8px var(--mono)}.link-card-usage{font:500 20px var(--mono);letter-spacing:-.7px;margin:11px 0 6px;color:#f1f3f4}.link-card-meta{display:flex;justify-content:space-between;align-items:center;color:#77808a;font-size:9px}.share-bar{height:2px;background:#20252a;border-radius:4px;margin-top:12px;overflow:hidden}.share-bar span{height:100%;display:block;background:var(--link-color);border-radius:4px;opacity:.9}.compare-section{padding:17px;margin:0 0 26px;scroll-margin-top:78px}.compare-header{align-items:start}.compare-header h2{font-size:16px;margin-top:5px}.compare-select-label{display:flex;align-items:center;gap:8px;color:#737b84;font:8px var(--mono);letter-spacing:.05em}.compare-select-label select{height:29px;padding:0 23px 0 8px;border:1px solid #2e333a;border-radius:5px;background:#111418;color:#dce0e2;font-size:9px}.compare-custom{display:flex;justify-content:flex-end;align-items:center;gap:7px;margin:12px 0 0}.compare-custom input{width:162px}.compare-periods{display:flex;align-items:center;gap:15px;border-top:1px solid #22262c;border-bottom:1px solid #22262c;margin-top:17px;padding:11px 0}.period-label{display:flex;align-items:center;gap:8px;min-width:0;flex:1}.period-indicator{width:7px;height:7px;border-radius:50%;flex:none}.period-indicator.current{background:var(--mint)}.period-indicator.prior{background:var(--purple)}.period-label div{display:flex;flex-direction:column;gap:2px;min-width:0}.period-label strong{font-size:9px;color:#d7dce0;font-weight:500}.period-label span:not(.period-indicator){font:8px var(--mono);color:#737c85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.period-vs{font:8px var(--mono);color:#555e67}.comparison-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-top:11px}.comparison-cell{border:1px solid #20252a;border-radius:5px;padding:9px 10px;background:#0a0c0f}.comparison-label{color:#78818a;font:8px var(--mono);text-transform:uppercase;letter-spacing:.04em}.comparison-values{display:flex;align-items:baseline;justify-content:space-between;gap:5px;margin-top:8px}.comparison-values strong{font:10px var(--mono);font-weight:500;color:#e1e5e7;white-space:nowrap}.comparison-arrow{color:#616a73;font-size:9px}.comparison-delta{display:flex;align-items:center;gap:4px;margin-top:7px;font:9px var(--mono);color:#939aa3}.comparison-delta.positive{color:var(--mint)}.comparison-delta.negative{color:#ff9a8e}.comparison-delta.neutral{color:#76808a}.sample-section{margin:0 0 22px;scroll-margin-top:78px;padding:16px 0 0;overflow:hidden}.sample-header{padding:0 16px 14px}.sample-header h2{font-size:16px}.table-actions{display:flex;align-items:center;gap:8px}.search-box{display:flex;align-items:center;height:30px;width:175px;padding:0 8px;border:1px solid #2c3138;border-radius:5px;background:#0a0c0f;color:#68717a}.search-box span{font-size:16px;margin-right:5px}.search-box input{width:100%;border:0;outline:none;background:transparent;color:#dce1e4;font-size:9px}.search-box input::placeholder{color:#646d77}.button-quiet{height:30px;background:transparent;color:#a0a7af;font-size:9px}.button-quiet span{color:#818a93;margin-left:5px}.table-wrap{width:100%;overflow-x:auto;min-height:72px}.table-wrap table{width:100%;border-collapse:collapse;white-space:nowrap;text-align:left}.table-wrap th{background:#111317;padding:9px 13px;color:#77808a;border-top:1px solid #22262c;border-bottom:1px solid #22262c;font:8px var(--mono);letter-spacing:.05em;text-transform:uppercase}.table-wrap td{padding:8px 13px;border-bottom:1px solid #1b1f24;color:#b7bec5;font:9px var(--mono)}.table-wrap tbody tr:hover{background:#111418}.table-wrap td:first-child{color:#8e97a1}.table-wrap td:last-child{color:#e1e7e3}.table-wrap th:last-child,.table-wrap td:last-child{text-align:right}.table-wrap .table-link-head{color:var(--table-color)}.empty-table{padding:25px;text-align:center;color:#79828b;font-size:10px}.table-footer{min-height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 14px;color:#707983;font-size:9px}.pagination{display:flex;align-items:center;gap:10px;font:9px var(--mono);color:#a6adb5}.pagination button{width:23px;height:22px;border:1px solid #2b3037;border-radius:4px;background:#101215;color:#aab1b8}.pagination button:disabled{opacity:.3;cursor:not-allowed}.table-granularity{display:flex;align-items:center;gap:6px;color:#78827d}.table-granularity .metric-dot{width:5px;height:5px}.page-footer{display:flex;justify-content:space-between;align-items:center;color:#5e6670;font:8px var(--mono);letter-spacing:.04em;padding:2px 1px 18px}.page-footer>span:last-child{display:flex;align-items:center;gap:7px;letter-spacing:0}.page-footer .live-dot{width:4px;height:4px}.footer-dot{color:#878e96}.toast{position:fixed;bottom:22px;left:50%;transform:translate(-50%,15px);z-index:40;padding:10px 14px;background:#e7eee9;color:#0c130e;border-radius:6px;font-size:11px;box-shadow:0 8px 35px #0008;opacity:0;pointer-events:none;transition:opacity .18s,transform .18s}.toast.show{opacity:1;transform:translate(-50%,0)}.modal-backdrop{position:fixed;inset:0;background:#000a;z-index:50;display:grid;place-items:center;padding:20px}.help-modal{position:relative;width:min(420px,100%);padding:25px;border:1px solid #313840;border-radius:10px;background:#101317;box-shadow:0 24px 80px #0009}.modal-close{position:absolute;right:13px;top:11px;border:0;background:transparent;color:#838c96;font-size:22px}.modal-mark{width:28px;height:28px;border:1px solid #32543e;border-radius:50%;display:grid;place-items:center;color:var(--mint);font-size:18px;margin-bottom:18px}.help-modal h2{font-size:20px;letter-spacing:-.7px;margin:9px 0}.help-modal p{font-size:11px;line-height:1.75;color:#929aa3}.help-modal .button{margin-top:8px;min-width:75px}
+@media(max-width:1160px){.sidebar{width:190px;flex-basis:190px}.main-content{margin-left:190px;width:calc(100% - 190px)}.brand{min-width:184px}.range-panel{flex-wrap:wrap}.range-right{margin-left:auto}.range-custom{margin-left:auto}.metric-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.link-cards{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:800px){.topbar{height:56px;padding:0 15px}.brand{min-width:auto}.topbar-context{margin-left:16px}.topbar-context>span:nth-child(2),.topbar-context .context-dot{display:none}.sidebar{position:sticky;top:56px;bottom:auto;width:57px;flex-basis:57px;height:calc(100vh - 56px);padding:17px 8px 12px;align-items:center}.sidebar .workspace-label,.sidebar .nav-item:not(.active),.sidebar .nav-item.active{font-size:0;justify-content:center;padding:0;width:37px}.sidebar .nav-item{font-size:0}.sidebar .nav-item .nav-icon{font-size:12px}.sidebar .side-rule,.sidebar-links,.sidebar-add,.sidebar-spacer,.privacy-card,.sidebar-footer{display:none}.sidebar .workspace-label:first-child{display:none}.sidebar .workspace-label:nth-of-type(2){display:none}.main-content{margin-left:0;width:calc(100% - 57px);padding:27px 20px 20px}.page-heading{align-items:start;gap:14px}.heading-actions{flex-shrink:0}.heading-actions .button{padding:0 9px}.range-panel{padding:10px;gap:8px}.range-left{width:100%;align-items:flex-start;flex-direction:column;gap:6px}.range-right{width:100%;margin:2px 0 0}.range-custom{width:100%;margin:4px 0 0;flex-wrap:wrap}.range-custom input{width:135px}.comparison-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.chart-area{height:225px}.compare-header{align-items:start}.compare-select-label{flex-direction:column;align-items:flex-end}.topbar-actions{gap:8px}.topbar-context{font-size:10px}}
+@media(max-width:560px){.topbar{padding:0 11px}.brand-name{font-size:14px}.brand{gap:7px}.topbar-context{margin-left:12px;max-width:130px;overflow:hidden;white-space:nowrap}.topbar-context>span:last-child{overflow:hidden;text-overflow:ellipsis}.local-badge{font-size:8px;padding:5px 6px}.topbar-actions{gap:6px}.avatar{display:none}.main-content{padding:21px 11px 15px}.page-heading{display:block;margin-bottom:17px}.heading-actions{margin-top:13px}.page-heading h1{font-size:24px}.metric-grid{gap:7px}.metric-card{min-height:101px;padding:11px}.metric-value{font-size:19px}.metric-foot{font-size:8px}.metric-foot-note{display:none}.dataset-strip{padding:0 9px}.dataset-coverage{font-size:8px}.range-pills{gap:0;width:100%;justify-content:space-between}.range-pill{min-width:0;padding:0 6px;font-size:9px}.range-left{gap:6px}.range-custom{gap:5px}.range-custom label{gap:3px}.range-custom input{width:119px;font-size:8px}.range-custom .apply-range{margin-left:auto}.panel-header{align-items:flex-start;flex-direction:column}.chart-header{gap:10px}.chart-controls{align-self:flex-end;margin-top:-35px}.chart-controls .view-button{padding:0 6px;font-size:8px}.chart-area{height:205px}.chart-legend{gap:11px;margin-top:12px}.split-charts{grid-template-columns:1fr}.link-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}.link-card{padding:10px}.link-card-usage{font-size:17px}.section-heading{align-items:start;flex-direction:column;gap:6px}.section-caption{font-size:8px}.compare-section{padding:13px}.compare-select-label{flex-direction:row;align-items:center;align-self:stretch;justify-content:space-between}.compare-header{flex-direction:column}.compare-custom{justify-content:flex-start;flex-wrap:wrap}.compare-custom input{width:128px}.compare-custom .apply-range{margin-left:auto}.compare-periods{gap:8px}.period-label{flex:1}.period-label span:not(.period-indicator){font-size:7px}.period-label strong{font-size:8px}.comparison-grid{gap:5px}.comparison-cell{padding:8px}.comparison-values{display:block}.comparison-values strong{font-size:9px}.comparison-arrow{margin:0 4px}.sample-header{padding:0 12px 12px}.table-actions{width:100%;justify-content:space-between}.search-box{width:54%}.sample-section .panel-header{align-items:stretch}.table-wrap th,.table-wrap td{padding-left:9px;padding-right:9px}.table-footer{padding:0 9px}.table-granularity{display:none}.page-footer{font-size:7px}.page-footer>span:last-child{font-size:7px}}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important}}
+
+.link-stat-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;margin-top:9px}.link-stat-grid div{min-width:0}.link-stat-grid div span{display:block;color:#707983;font:7px var(--mono);letter-spacing:.04em;margin-bottom:3px}.link-stat-grid strong{display:block;color:#cbd1d6;font:9px var(--mono);font-weight:400;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.link-share-row{display:flex;align-items:center;justify-content:space-between;color:#717a84;font-size:8px;margin-top:9px}.link-share-row span:last-child{color:#627268;font:7px var(--mono);text-transform:uppercase;letter-spacing:.04em}
+
+</style>
+
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <a class="brand" href="#overview" aria-label="LinkPulse overview">
+        <span class="brand-mark" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand-name">link<span>pulse</span></span>
+      </a>
+      <div class="topbar-context"><span class="slash">/</span><span>Network analytics</span><span class="context-dot"></span><span id="datasetTopName">Example traffic</span></div>
+      <div class="topbar-actions">
+        <div class="local-badge"><span class="live-dot"></span> LOCAL ONLY</div>
+        <button class="icon-button" id="helpButton" aria-label="About local data" title="About local data">?</button>
+        <button class="avatar" aria-label="LinkPulse workspace">LP</button>
+      </div>
+    </header>
+
+    <div class="workspace">
+      <aside class="sidebar" aria-label="Dashboard navigation">
+        <div class="workspace-label">WORKSPACE</div>
+        <button class="nav-item active" data-scroll="overview"><span class="nav-icon grid-icon"></span>Overview</button>
+        <button class="nav-item" data-scroll="compare"><span class="nav-icon compare-icon"><i></i><i></i></span>Compare periods</button>
+        <button class="nav-item" data-scroll="samples"><span class="nav-icon table-icon"><i></i><i></i><i></i></span>Sample explorer</button>
+        <div class="side-rule"></div>
+        <div class="workspace-label">YOUR LINKS <span id="linkCountSide" class="side-count">3</span></div>
+        <div id="sidebarLinks" class="sidebar-links"></div>
+        <button class="sidebar-add" id="sidebarImport"><span>＋</span> Add a CSV</button>
+        <div class="sidebar-spacer"></div>
+        <div class="privacy-card"><div class="privacy-icon">⌑</div><div><strong>Your data stays yours</strong><p>Files are read and analyzed in this browser. Nothing is uploaded.</p></div></div>
+        <div class="sidebar-footer">LINKPULSE <span>·</span> LOCAL ANALYTICS</div>
+      </aside>
+
+      <main class="main-content" id="overview">
+        <section class="page-heading">
+          <div>
+            <div class="eyebrow"><span class="eyebrow-mark"></span> TRAFFIC OVERVIEW</div>
+            <h1>Traffic, without the noise.</h1>
+            <p class="subtitle">A clear view of every link, every sample, and every byte.</p>
+          </div>
+          <div class="heading-actions">
+            <button class="button button-secondary" id="exportButton"><span class="download-icon">↓</span> Export range</button>
+            <button class="button button-primary" id="importButton"><span class="upload-icon">↑</span> Import CSV</button>
+          </div>
+        </section>
+
+        <section class="dataset-strip" aria-label="Dataset information">
+          <div class="dataset-main"><span class="file-glyph">CSV</span><div><div class="dataset-name" id="datasetName">Example traffic</div><div class="dataset-sub" id="datasetMeta">Loading dataset…</div></div></div>
+          <div class="dataset-coverage"><span class="coverage-pulse"></span><span id="coverageText">—</span></div>
+        </section>
+
+        <section class="range-panel" aria-label="Time range controls">
+          <div class="range-left"><div class="section-kicker">TIME RANGE</div><div class="range-pills" role="group" aria-label="Choose a time range">
+            <button class="range-pill" data-range="3m">3m</button>
+            <button class="range-pill" data-range="15m">15m</button>
+            <button class="range-pill" data-range="1h">1h</button>
+            <button class="range-pill active" data-range="3h">3h</button>
+            <button class="range-pill" data-range="24h">24h</button>
+            <button class="range-pill" data-range="all">All</button>
+            <button class="range-pill" data-range="custom">Custom</button>
+          </div></div>
+          <div class="range-custom hidden" id="rangeCustom">
+            <label>From <input type="datetime-local" id="rangeStart"></label>
+            <span class="range-arrow">→</span>
+            <label>To <input type="datetime-local" id="rangeEnd"></label>
+            <button class="apply-range" id="applyRange">Apply</button>
+          </div>
+          <div class="range-right"><span class="range-context" id="rangeContext">Based on latest sample</span><span class="range-divider"></span><span class="range-samples"><b id="filteredCount">—</b> samples</span></div>
+        </section>
+
+        <section class="metric-grid" aria-label="Selected period summary">
+          <article class="metric-card metric-primary"><div class="metric-top"><span>DATA CONSUMED</span><span class="metric-icon">⌁</span></div><div class="metric-value" id="metricUsage">—</div><div class="metric-foot"><span class="metric-dot mint"></span><span>All links combined</span><span class="metric-foot-note" id="metricUsageUnit">estimated</span></div><div class="sparkline" id="usageSpark" aria-hidden="true"></div></article>
+          <article class="metric-card"><div class="metric-top"><span>AVG. THROUGHPUT</span><span class="metric-icon">≈</span></div><div class="metric-value" id="metricAverage">—</div><div class="metric-foot"><span class="metric-dot purple"></span><span>Time-weighted · combined</span></div></article>
+          <article class="metric-card"><div class="metric-top"><span>PEAK THROUGHPUT</span><span class="metric-icon">↗</span></div><div class="metric-value" id="metricPeak">—</div><div class="metric-foot"><span class="metric-dot orange"></span><span>Highest sampled · combined</span></div></article>
+          <article class="metric-card"><div class="metric-top"><span>95TH PERCENTILE</span><span class="metric-icon">◒</span></div><div class="metric-value" id="metricP95">—</div><div class="metric-foot"><span class="metric-dot blue"></span><span>Combined rate · p95</span></div></article>
+        </section>
+
+        <section class="chart-panel panel" aria-labelledby="throughputTitle">
+          <div class="panel-header chart-header">
+            <div><div class="panel-title-row"><h2 id="throughputTitle">Throughput over time</h2><span class="live-tag"><span class="live-dot"></span> SAMPLED</span></div><p class="panel-subtitle" id="chartSubtitle">Link rates and combined throughput across the selected range</p></div>
+            <div class="chart-controls" role="group" aria-label="Chart view">
+              <button class="view-button active" data-view="overlay">Overlay</button><button class="view-button" data-view="combined">Combined</button><button class="view-button" data-view="split">By link</button>
+            </div>
+          </div>
+          <div class="chart-legend" id="chartLegend" aria-label="Toggle chart series"></div>
+          <div class="chart-area" id="chartArea"><canvas id="mainChart" aria-label="Bandwidth throughput chart" role="img"></canvas><div class="chart-tooltip hidden" id="chartTooltip"></div></div>
+          <div class="split-charts hidden" id="splitCharts"></div>
+          <div class="chart-axis-foot"><span id="chartStartLabel">—</span><span class="axis-note"><span class="axis-line"></span> bits/s · auto-scaled</span><span id="chartEndLabel">—</span></div>
+          <div class="chart-note"><span class="note-info">i</span><span>Rates are individual samples. Data consumption is estimated by integrating between adjacent samples.</span></div>
+        </section>
+
+        <section class="link-section" aria-labelledby="linkBreakdownTitle">
+          <div class="section-heading"><div><div class="eyebrow">LINK BREAKDOWN</div><h2 id="linkBreakdownTitle">Where your traffic goes</h2></div><span class="section-caption" id="linkBreakdownCaption">Estimated usage · selected range</span></div>
+          <div class="link-cards" id="linkCards"></div>
+        </section>
+
+        <section class="compare-section panel" id="compare" aria-labelledby="compareTitle">
+          <div class="panel-header compare-header"><div><div class="eyebrow">PERIOD COMPARISON</div><h2 id="compareTitle">Then vs. now</h2><p class="panel-subtitle">Compare the selected range with another period.</p></div><label class="compare-select-label" for="compareMode">COMPARE AGAINST<select id="compareMode"><option value="previous">Previous period</option><option value="previous-day">Previous day</option><option value="custom">Custom period</option></select></label></div>
+          <div class="compare-custom hidden" id="compareCustom"><label>From <input type="datetime-local" id="compareStart"></label><span class="range-arrow">→</span><label>To <input type="datetime-local" id="compareEnd"></label><button class="apply-range" id="applyCompare">Apply</button></div>
+          <div class="compare-periods"><div class="period-label"><span class="period-indicator current"></span><div><strong>Selected period</strong><span id="periodALabel">—</span></div></div><div class="period-vs">VS</div><div class="period-label"><span class="period-indicator prior"></span><div><strong id="periodBTitle">Previous period</strong><span id="periodBLabel">—</span></div></div></div>
+          <div class="comparison-grid" id="comparisonGrid"></div>
+        </section>
+
+        <section class="sample-section panel" id="samples" aria-labelledby="samplesTitle">
+          <div class="panel-header sample-header"><div><div class="eyebrow">RAW SAMPLES</div><h2 id="samplesTitle">Sample explorer</h2><p class="panel-subtitle" id="tableSummary">Timestamp-level readings from the selected range.</p></div><div class="table-actions"><label class="search-box"><span>⌕</span><input id="tableSearch" type="search" placeholder="Filter timestamps…" aria-label="Filter timestamp rows"></label><button class="button button-quiet" id="exportTableButton">Export CSV <span>↗</span></button></div></div>
+          <div class="table-wrap"><table><thead id="tableHead"></thead><tbody id="tableBody"></tbody></table><div class="empty-table hidden" id="emptyTable">No samples match this time range.</div></div>
+          <div class="table-footer"><span id="tableCount">—</span><div class="pagination"><button id="prevPage" aria-label="Previous page">←</button><span id="pageLabel">1 / 1</span><button id="nextPage" aria-label="Next page">→</button></div><span class="table-granularity"><span class="metric-dot mint"></span> Granularity preserved</span></div>
+        </section>
+        <footer class="page-footer"><span>LINKPULSE <span class="footer-dot">·</span> ANALYZE LOCALLY. SEE CLEARLY.</span><span><span class="live-dot"></span> No server connection required</span></footer>
+      </main>
+    </div>
+  </div>
+
+  <input type="file" id="fileInput" accept=".csv,text/csv,.tsv,text/tab-separated-values" hidden>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="modal-backdrop hidden" id="helpModal" role="dialog" aria-modal="true" aria-labelledby="helpTitle"><div class="help-modal"><button class="modal-close" id="closeHelp" aria-label="Close">×</button><div class="modal-mark">⌑</div><div class="eyebrow">PRIVACY BY DESIGN</div><h2 id="helpTitle">Your data never leaves this browser.</h2><p>CSV files are parsed on your device. Imported rows are saved in browser storage on this device so your workspace is ready next time. LinkPulse has no account or tracking and never sends CSV contents to a server.</p><p>Usage is an estimate: observed rates are integrated between neighboring timestamps. The original sample rows remain available in the explorer and in CSV exports.</p><button class="button button-primary" id="closeHelpFooter">Got it</button></div></div>
+  <script>window.DEMO_CSV = "\"Time\",\"KTRN\",\"MTN\",\"STARLINK\"\n2026-12-03 05:32:00,21.8 Mb/s,17 kb/s,55 kb/s\n2026-12-03 05:32:30,21.8 Mb/s,17 kb/s,55 kb/s\n2026-12-03 05:33:00,22.7 Mb/s,17 kb/s,54 kb/s\n2026-12-03 05:33:30,22.7 Mb/s,17 kb/s,54 kb/s\n2026-12-03 05:34:00,25.9 Mb/s,8 kb/s,59.0 kb/s\n2026-12-03 05:34:30,25.9 Mb/s,8 kb/s,59.0 kb/s\n2026-12-03 05:35:00,21.0 Mb/s,6 kb/s,57 kb/s\n2026-12-03 05:35:30,21.0 Mb/s,6 kb/s,57 kb/s\n2026-12-03 05:36:00,25.2 Mb/s,10 kb/s,63 kb/s\n2026-12-03 05:36:30,25.2 Mb/s,10 kb/s,63 kb/s\n2026-12-03 05:37:00,22.8 Mb/s,4 kb/s,48 kb/s\n2026-12-03 05:37:30,22.8 Mb/s,4 kb/s,48 kb/s\n2026-12-03 05:38:00,73.6 Mb/s,17 kb/s,239 kb/s\n2026-12-03 05:38:30,73.6 Mb/s,17 kb/s,239 kb/s\n2026-12-03 05:39:00,17.2 Mb/s,6 kb/s,58 kb/s\n2026-12-03 05:39:30,17.2 Mb/s,6 kb/s,58 kb/s\n2026-12-03 05:40:00,55.8 Mb/s,5 kb/s,229 kb/s\n2026-12-03 05:40:30,55.8 Mb/s,5 kb/s,229 kb/s\n2026-12-03 05:41:00,50.5 Mb/s,7 kb/s,49 kb/s\n2026-12-03 05:41:30,50.5 Mb/s,7 kb/s,49 kb/s\n2026-12-03 05:42:00,22.8 Mb/s,10 kb/s,60 kb/s\n2026-12-03 05:42:30,22.8 Mb/s,10 kb/s,60 kb/s\n2026-12-03 05:43:00,80.9 Mb/s,10 kb/s,47 kb/s\n2026-12-03 05:43:30,80.9 Mb/s,10 kb/s,47 kb/s\n2026-12-03 05:44:00,93.3 Mb/s,9 kb/s,58 kb/s\n2026-12-03 05:44:30,93.3 Mb/s,9 kb/s,58 kb/s\n2026-12-03 05:45:00,30.3 Mb/s,6 kb/s,51.0 kb/s\n2026-12-03 05:45:30,30.3 Mb/s,6 kb/s,51.0 kb/s\n2026-12-03 05:46:00,121 Mb/s,3 kb/s,57 kb/s\n2026-12-03 05:46:30,121 Mb/s,3 kb/s,57 kb/s\n2026-12-03 05:47:00,61.2 Mb/s,4 kb/s,50 kb/s\n2026-12-03 05:47:30,61.2 Mb/s,4 kb/s,50 kb/s\n2026-12-03 05:48:00,22.8 Mb/s,6 kb/s,59.0 kb/s\n2026-12-03 05:48:30,22.8 Mb/s,6 kb/s,59.0 kb/s\n2026-12-03 05:49:00,19.4 Mb/s,6 kb/s,46 kb/s\n2026-12-03 05:49:30,19.4 Mb/s,6 kb/s,46 kb/s\n2026-12-03 05:50:00,28.5 Mb/s,4 kb/s,50 kb/s\n2026-12-03 05:50:30,28.5 Mb/s,4 kb/s,50 kb/s\n2026-12-03 05:51:00,52.9 Mb/s,6 kb/s,45 kb/s\n2026-12-03 05:51:30,52.9 Mb/s,6 kb/s,45 kb/s\n2026-12-03 05:52:00,49.5 Mb/s,8 kb/s,52 kb/s\n2026-12-03 05:52:30,49.5 Mb/s,8 kb/s,52 kb/s\n2026-12-03 05:53:00,28.2 Mb/s,9 kb/s,55 kb/s\n2026-12-03 05:53:30,28.2 Mb/s,9 kb/s,55 kb/s\n2026-12-03 05:54:00,57.2 Mb/s,6 kb/s,55 kb/s\n2026-12-03 05:54:30,57.2 Mb/s,6 kb/s,55 kb/s\n2026-12-03 05:55:00,38.5 Mb/s,9 kb/s,60 kb/s\n2026-12-03 05:55:30,38.5 Mb/s,9 kb/s,60 kb/s\n2026-12-03 05:56:00,25.2 Mb/s,4 kb/s,56 kb/s\n2026-12-03 05:56:30,25.2 Mb/s,4 kb/s,56 kb/s\n2026-12-03 05:57:00,97.0 Mb/s,8 kb/s,59.0 kb/s\n2026-12-03 05:57:30,97.0 Mb/s,8 kb/s,59.0 kb/s\n2026-12-03 05:58:00,30.0 Mb/s,12 kb/s,50 kb/s\n2026-12-03 05:58:30,30.0 Mb/s,12 kb/s,50 kb/s\n2026-12-03 05:59:00,95.8 Mb/s,7 kb/s,70 kb/s\n2026-12-03 05:59:30,95.8 Mb/s,7 kb/s,70 kb/s\n2026-12-03 06:00:00,120 Mb/s,6 kb/s,58 kb/s\n2026-12-03 06:00:30,120 Mb/s,6 kb/s,58 kb/s\n2026-12-03 06:01:00,20.0 Mb/s,11 kb/s,56 kb/s\n2026-12-03 06:01:30,20.0 Mb/s,11 kb/s,56 kb/s\n2026-12-03 06:02:00,25.1 Mb/s,6 kb/s,48 kb/s\n2026-12-03 06:02:30,25.1 Mb/s,6 kb/s,48 kb/s\n2026-12-03 06:03:00,28.1 Mb/s,15 kb/s,57 kb/s\n2026-12-03 06:03:30,28.1 Mb/s,15 kb/s,57 kb/s\n2026-12-03 06:04:00,20.5 Mb/s,6 kb/s,48 kb/s\n2026-12-03 06:04:30,20.5 Mb/s,6 kb/s,48 kb/s\n2026-12-03 06:05:00,60.5 Mb/s,6 kb/s,49 kb/s\n2026-12-03 06:05:30,60.5 Mb/s,6 kb/s,49 kb/s\n2026-12-03 06:06:00,144 Mb/s,5 kb/s,48 kb/s\n2026-12-03 06:06:30,144 Mb/s,5 kb/s,48 kb/s\n2026-12-03 06:07:00,25.6 Mb/s,8 kb/s,46 kb/s\n2026-12-03 06:07:30,25.6 Mb/s,8 kb/s,46 kb/s\n2026-12-03 06:08:00,44.5 Mb/s,14 kb/s,50 kb/s\n2026-12-03 06:08:30,44.5 Mb/s,14 kb/s,50 kb/s\n2026-12-03 06:09:00,161 Mb/s,3 kb/s,3 kb/s\n2026-12-03 06:09:30,161 Mb/s,3 kb/s,3 kb/s\n2026-12-03 06:10:00,175 Mb/s,26 kb/s,6 kb/s\n2026-12-03 06:10:30,175 Mb/s,26 kb/s,6 kb/s\n2026-12-03 06:11:00,68.7 Mb/s,28 kb/s,3 kb/s\n2026-12-03 06:11:30,68.7 Mb/s,28 kb/s,3 kb/s\n2026-12-03 06:12:00,35.9 Mb/s,27 kb/s,4 kb/s\n2026-12-03 06:12:30,35.9 Mb/s,27 kb/s,4 kb/s\n2026-12-03 06:13:00,24.4 Mb/s,41 kb/s,28 kb/s\n2026-12-03 06:13:30,24.4 Mb/s,41 kb/s,28 kb/s\n2026-12-03 06:14:00,63.4 Mb/s,17 kb/s,68 kb/s\n2026-12-03 06:14:30,63.4 Mb/s,17 kb/s,68 kb/s\n2026-12-03 06:15:00,105 Mb/s,13 kb/s,64 kb/s\n2026-12-03 06:15:30,105 Mb/s,13 kb/s,64 kb/s\n2026-12-03 06:16:00,42.8 Mb/s,8 kb/s,48 kb/s\n2026-12-03 06:16:30,42.8 Mb/s,8 kb/s,48 kb/s\n2026-12-03 06:17:00,24.7 Mb/s,6 kb/s,52 kb/s\n2026-12-03 06:17:30,24.7 Mb/s,6 kb/s,52 kb/s\n2026-12-03 06:18:00,40.9 Mb/s,16 kb/s,53 kb/s\n2026-12-03 06:18:30,40.9 Mb/s,16 kb/s,53 kb/s\n2026-12-03 06:19:00,32.1 Mb/s,6 kb/s,48 kb/s\n2026-12-03 06:19:30,32.1 Mb/s,6 kb/s,48 kb/s\n2026-12-03 06:20:00,57.6 Mb/s,13 kb/s,57 kb/s\n2026-12-03 06:20:30,57.6 Mb/s,13 kb/s,57 kb/s\n2026-12-03 06:21:00,38.9 Mb/s,6 kb/s,49 kb/s\n2026-12-03 06:21:30,38.9 Mb/s,6 kb/s,49 kb/s\n2026-12-03 06:22:00,29.3 Mb/s,5 kb/s,41 kb/s\n2026-12-03 06:22:30,29.3 Mb/s,5 kb/s,41 kb/s\n2026-12-03 06:23:00,29.5 Mb/s,9 kb/s,47 kb/s\n2026-12-03 06:23:30,29.5 Mb/s,9 kb/s,47 kb/s\n2026-12-03 06:24:00,48.9 Mb/s,8 kb/s,52 kb/s\n2026-12-03 06:24:30,48.9 Mb/s,8 kb/s,52 kb/s\n2026-12-03 06:25:00,31.1 Mb/s,3 kb/s,50 kb/s\n2026-12-03 06:25:30,31.1 Mb/s,3 kb/s,50 kb/s\n2026-12-03 06:26:00,20.9 Mb/s,10 kb/s,56 kb/s\n2026-12-03 06:26:30,20.9 Mb/s,10 kb/s,56 kb/s\n2026-12-03 06:27:00,47.3 Mb/s,8 kb/s,50 kb/s\n2026-12-03 06:27:30,47.3 Mb/s,8 kb/s,50 kb/s\n2026-12-03 06:28:00,24.5 Mb/s,3 kb/s,51.0 kb/s\n2026-12-03 06:28:30,24.5 Mb/s,3 kb/s,51.0 kb/s\n2026-12-03 06:29:00,18.3 Mb/s,9 kb/s,50 kb/s\n2026-12-03 06:29:30,18.3 Mb/s,9 kb/s,50 kb/s\n2026-12-03 06:30:00,24.5 Mb/s,3 kb/s,49 kb/s\n2026-12-03 06:30:30,24.5 Mb/s,3 kb/s,49 kb/s\n2026-12-03 06:31:00,25.3 Mb/s,7 kb/s,56 kb/s\n2026-12-03 06:31:30,25.3 Mb/s,7 kb/s,56 kb/s\n2026-12-03 06:32:00,17.6 Mb/s,7 kb/s,50 kb/s\n2026-12-03 06:32:30,17.6 Mb/s,7 kb/s,50 kb/s\n2026-12-03 06:33:00,23.9 Mb/s,22 kb/s,52 kb/s\n2026-12-03 06:33:30,23.9 Mb/s,22 kb/s,52 kb/s\n2026-12-03 06:34:00,73.3 Mb/s,6 kb/s,59.0 kb/s\n2026-12-03 06:34:30,73.3 Mb/s,6 kb/s,59.0 kb/s\n2026-12-03 06:35:00,25.8 Mb/s,6 kb/s,59.0 kb/s\n2026-12-03 06:35:30,25.8 Mb/s,6 kb/s,59.0 kb/s\n2026-12-03 06:36:00,33.6 Mb/s,7 kb/s,53 kb/s\n2026-12-03 06:36:30,33.6 Mb/s,7 kb/s,53 kb/s\n2026-12-03 06:37:00,30.6 Mb/s,11 kb/s,53 kb/s\n2026-12-03 06:37:30,30.6 Mb/s,11 kb/s,53 kb/s\n2026-12-03 06:38:00,67.2 Mb/s,11 kb/s,50 kb/s\n2026-12-03 06:38:30,67.2 Mb/s,11 kb/s,50 kb/s\n2026-12-03 06:39:00,29.7 Mb/s,8 kb/s,48 kb/s\n2026-12-03 06:39:30,29.7 Mb/s,8 kb/s,48 kb/s\n2026-12-03 06:40:00,21.4 Mb/s,8 kb/s,41 kb/s\n2026-12-03 06:40:30,21.4 Mb/s,8 kb/s,41 kb/s\n2026-12-03 06:41:00,52.1 Mb/s,3 kb/s,52 kb/s\n2026-12-03 06:41:30,52.1 Mb/s,3 kb/s,52 kb/s\n2026-12-03 06:42:00,24.3 Mb/s,7 kb/s,54 kb/s\n2026-12-03 06:42:30,24.3 Mb/s,7 kb/s,54 kb/s\n2026-12-03 06:43:00,48.7 Mb/s,44 kb/s,52 kb/s\n2026-12-03 06:43:30,48.7 Mb/s,44 kb/s,52 kb/s\n2026-12-03 06:44:00,33.3 Mb/s,42 kb/s,56 kb/s\n2026-12-03 06:44:30,33.3 Mb/s,42 kb/s,56 kb/s\n2026-12-03 06:45:00,71.5 Mb/s,45 kb/s,57 kb/s\n2026-12-03 06:45:30,71.5 Mb/s,45 kb/s,57 kb/s\n2026-12-03 06:46:00,31.7 Mb/s,43.0 kb/s,53 kb/s\n2026-12-03 06:46:30,31.7 Mb/s,43.0 kb/s,53 kb/s\n2026-12-03 06:47:00,92.4 Mb/s,48 kb/s,61 kb/s\n2026-12-03 06:47:30,92.4 Mb/s,48 kb/s,61 kb/s\n2026-12-03 06:48:00,49.5 Mb/s,46 kb/s,51.0 kb/s\n2026-12-03 06:48:30,49.5 Mb/s,46 kb/s,51.0 kb/s\n2026-12-03 06:49:00,18.3 Mb/s,39 kb/s,239 kb/s\n2026-12-03 06:49:30,18.3 Mb/s,39 kb/s,239 kb/s\n2026-12-03 06:50:00,28.0 Mb/s,44 kb/s,52 kb/s\n2026-12-03 06:50:30,28.0 Mb/s,44 kb/s,52 kb/s\n2026-12-03 06:51:00,18.1 Mb/s,46 kb/s,242 kb/s\n2026-12-03 06:51:30,18.1 Mb/s,46 kb/s,242 kb/s\n2026-12-03 06:52:00,43.0 Mb/s,38 kb/s,47 kb/s\n2026-12-03 06:52:30,43.0 Mb/s,38 kb/s,47 kb/s\n2026-12-03 06:53:00,40.6 Mb/s,39 kb/s,52 kb/s\n2026-12-03 06:53:30,40.6 Mb/s,39 kb/s,52 kb/s\n2026-12-03 06:54:00,51.5 Mb/s,47 kb/s,50 kb/s\n2026-12-03 06:54:30,51.5 Mb/s,47 kb/s,50 kb/s\n2026-12-03 06:55:00,26.7 Mb/s,36 kb/s,53 kb/s\n2026-12-03 06:55:30,26.7 Mb/s,36 kb/s,53 kb/s\n2026-12-03 06:56:00,26.3 Mb/s,129 kb/s,57 kb/s\n2026-12-03 06:56:30,26.3 Mb/s,129 kb/s,57 kb/s\n2026-12-03 06:57:00,21.5 Mb/s,47 kb/s,56 kb/s\n2026-12-03 06:57:30,21.5 Mb/s,47 kb/s,56 kb/s\n2026-12-03 06:58:00,34.7 Mb/s,42 kb/s,56 kb/s\n2026-12-03 06:58:30,34.7 Mb/s,42 kb/s,56 kb/s\n2026-12-03 06:59:00,29.8 Mb/s,40 kb/s,52 kb/s\n2026-12-03 06:59:30,29.8 Mb/s,40 kb/s,52 kb/s\n2026-12-03 07:00:00,31.3 Mb/s,47 kb/s,50 kb/s\n2026-12-03 07:00:30,31.3 Mb/s,47 kb/s,50 kb/s\n2026-12-03 07:01:00,18.7 Mb/s,46 kb/s,244 kb/s\n2026-12-03 07:01:30,18.7 Mb/s,46 kb/s,244 kb/s\n2026-12-03 07:02:00,41.2 Mb/s,43.0 kb/s,57 kb/s\n2026-12-03 07:02:30,41.2 Mb/s,43.0 kb/s,57 kb/s\n2026-12-03 07:03:00,37.9 Mb/s,41 kb/s,55 kb/s\n2026-12-03 07:03:30,37.9 Mb/s,41 kb/s,55 kb/s\n2026-12-03 07:04:00,15.1 Mb/s,48 kb/s,58 kb/s\n2026-12-03 07:04:30,15.1 Mb/s,48 kb/s,58 kb/s\n2026-12-03 07:05:00,20.5 Mb/s,38 kb/s,47 kb/s\n2026-12-03 07:05:30,20.5 Mb/s,38 kb/s,47 kb/s\n2026-12-03 07:06:00,116 Mb/s,47 kb/s,45 kb/s\n2026-12-03 07:06:30,116 Mb/s,47 kb/s,45 kb/s\n2026-12-03 07:07:00,44.7 Mb/s,44 kb/s,60 kb/s\n2026-12-03 07:07:30,44.7 Mb/s,44 kb/s,60 kb/s\n2026-12-03 07:08:00,62.5 Mb/s,39 kb/s,54 kb/s\n2026-12-03 07:08:30,62.5 Mb/s,39 kb/s,54 kb/s\n2026-12-03 07:09:00,20.4 Mb/s,42 kb/s,50 kb/s\n2026-12-03 07:09:30,20.4 Mb/s,42 kb/s,50 kb/s\n2026-12-03 07:10:00,32.9 Mb/s,45 kb/s,57 kb/s\n2026-12-03 07:10:30,32.9 Mb/s,45 kb/s,57 kb/s\n2026-12-03 07:11:00,88.7 Mb/s,32 kb/s,51.0 kb/s\n2026-12-03 07:11:30,88.7 Mb/s,32 kb/s,51.0 kb/s\n2026-12-03 07:12:00,86.8 Mb/s,46 kb/s,52 kb/s\n2026-12-03 07:12:30,86.8 Mb/s,46 kb/s,52 kb/s\n2026-12-03 07:13:00,32.9 Mb/s,37 kb/s,56 kb/s\n2026-12-03 07:13:30,32.9 Mb/s,37 kb/s,56 kb/s\n2026-12-03 07:14:00,20.4 Mb/s,34 kb/s,50 kb/s\n2026-12-03 07:14:30,20.4 Mb/s,34 kb/s,50 kb/s\n2026-12-03 07:15:00,19.2 Mb/s,46 kb/s,58 kb/s\n2026-12-03 07:15:30,19.2 Mb/s,46 kb/s,58 kb/s\n2026-12-03 07:16:00,52.4 Mb/s,44 kb/s,50 kb/s\n2026-12-03 07:16:30,52.4 Mb/s,44 kb/s,50 kb/s\n2026-12-03 07:17:00,28.6 Mb/s,44 kb/s,49 kb/s\n2026-12-03 07:17:30,28.6 Mb/s,44 kb/s,49 kb/s\n2026-12-03 07:18:00,13.9 Mb/s,46 kb/s,63 kb/s\n2026-12-03 07:18:30,13.9 Mb/s,46 kb/s,63 kb/s\n2026-12-03 07:19:00,20.5 Mb/s,44 kb/s,71.0 kb/s\n2026-12-03 07:19:30,20.5 Mb/s,44 kb/s,71.0 kb/s\n2026-12-03 07:20:00,25.8 Mb/s,44 kb/s,62 kb/s\n2026-12-03 07:20:30,25.8 Mb/s,44 kb/s,62 kb/s\n2026-12-03 07:21:00,96.7 Mb/s,38 kb/s,54 kb/s\n2026-12-03 07:21:30,96.7 Mb/s,38 kb/s,54 kb/s\n2026-12-03 07:22:00,41.6 Mb/s,45 kb/s,57 kb/s\n2026-12-03 07:22:30,41.6 Mb/s,45 kb/s,57 kb/s\n2026-12-03 07:23:00,58.9 Mb/s,46 kb/s,50 kb/s\n2026-12-03 07:23:30,58.9 Mb/s,46 kb/s,50 kb/s\n2026-12-03 07:24:00,22.8 Mb/s,60 kb/s,58 kb/s\n2026-12-03 07:24:30,22.8 Mb/s,60 kb/s,58 kb/s\n2026-12-03 07:25:00,184 Mb/s,68 kb/s,50 kb/s\n2026-12-03 07:25:30,184 Mb/s,68 kb/s,50 kb/s\n2026-12-03 07:26:00,107 Mb/s,36 kb/s,54 kb/s\n2026-12-03 07:26:30,107 Mb/s,36 kb/s,54 kb/s\n2026-12-03 07:27:00,58.1 Mb/s,35 kb/s,60 kb/s\n2026-12-03 07:27:30,58.1 Mb/s,35 kb/s,60 kb/s\n2026-12-03 07:28:00,28.7 Mb/s,37 kb/s,45 kb/s\n2026-12-03 07:28:30,28.7 Mb/s,37 kb/s,45 kb/s\n2026-12-03 07:29:00,28.4 Mb/s,41 kb/s,46 kb/s\n2026-12-03 07:29:30,28.4 Mb/s,41 kb/s,46 kb/s\n2026-12-03 07:30:00,51.0 Mb/s,43.0 kb/s,264 kb/s\n2026-12-03 07:30:30,51.0 Mb/s,43.0 kb/s,264 kb/s\n2026-12-03 07:31:00,74.2 Mb/s,45 kb/s,52 kb/s\n2026-12-03 07:31:30,74.2 Mb/s,45 kb/s,52 kb/s\n2026-12-03 07:32:00,50.1 Mb/s,45 kb/s,237 kb/s\n2026-12-03 07:32:30,50.1 Mb/s,45 kb/s,237 kb/s\n2026-12-03 07:33:00,265 Mb/s,44 kb/s,57 kb/s\n2026-12-03 07:33:30,265 Mb/s,44 kb/s,57 kb/s\n2026-12-03 07:34:00,76.0 Mb/s,42 kb/s,54 kb/s\n2026-12-03 07:34:30,76.0 Mb/s,42 kb/s,54 kb/s\n2026-12-03 07:35:00,27.1 Mb/s,152 kb/s,54 kb/s\n2026-12-03 07:35:30,27.1 Mb/s,152 kb/s,54 kb/s\n2026-12-03 07:36:00,24.3 Mb/s,43.0 kb/s,49 kb/s\n2026-12-03 07:36:30,24.3 Mb/s,43.0 kb/s,49 kb/s\n2026-12-03 07:37:00,73.6 Mb/s,37 kb/s,50 kb/s\n2026-12-03 07:37:30,73.6 Mb/s,37 kb/s,50 kb/s\n2026-12-03 07:38:00,89.3 Mb/s,43.0 kb/s,45 kb/s\n2026-12-03 07:38:30,89.3 Mb/s,43.0 kb/s,45 kb/s\n2026-12-03 07:39:00,40.9 Mb/s,38 kb/s,48 kb/s\n2026-12-03 07:39:30,40.9 Mb/s,38 kb/s,48 kb/s\n2026-12-03 07:40:00,57.1 Mb/s,31 kb/s,58 kb/s\n2026-12-03 07:40:30,57.1 Mb/s,31 kb/s,58 kb/s\n2026-12-03 07:41:00,42.3 Mb/s,44 kb/s,47 kb/s\n2026-12-03 07:41:30,42.3 Mb/s,44 kb/s,47 kb/s\n2026-12-03 07:42:00,57.1 Mb/s,154 kb/s,53 kb/s\n2026-12-03 07:42:30,57.1 Mb/s,154 kb/s,53 kb/s\n2026-12-03 07:43:00,59.4 Mb/s,41 kb/s,46 kb/s\n2026-12-03 07:43:30,59.4 Mb/s,41 kb/s,46 kb/s\n2026-12-03 07:44:00,54.0 Mb/s,47 kb/s,54 kb/s\n2026-12-03 07:44:30,54.0 Mb/s,47 kb/s,54 kb/s\n2026-12-03 07:45:00,68.6 Mb/s,41 kb/s,49 kb/s\n2026-12-03 07:45:30,68.6 Mb/s,41 kb/s,49 kb/s\n2026-12-03 07:46:00,45.3 Mb/s,40 kb/s,48 kb/s\n2026-12-03 07:46:30,45.3 Mb/s,40 kb/s,48 kb/s\n2026-12-03 07:47:00,49.4 Mb/s,45 kb/s,50 kb/s\n2026-12-03 07:47:30,49.4 Mb/s,45 kb/s,50 kb/s\n2026-12-03 07:48:00,42.9 Mb/s,41 kb/s,52 kb/s\n2026-12-03 07:48:30,42.9 Mb/s,41 kb/s,52 kb/s\n2026-12-03 07:49:00,19.3 Mb/s,45 kb/s,54 kb/s\n2026-12-03 07:49:30,19.3 Mb/s,45 kb/s,54 kb/s\n2026-12-03 07:50:00,85.9 Mb/s,42 kb/s,41 kb/s\n2026-12-03 07:50:30,85.9 Mb/s,42 kb/s,41 kb/s\n2026-12-03 07:51:00,54.9 Mb/s,45 kb/s,53 kb/s\n2026-12-03 07:51:30,54.9 Mb/s,45 kb/s,53 kb/s\n2026-12-03 07:52:00,62.8 Mb/s,39 kb/s,55 kb/s\n2026-12-03 07:52:30,62.8 Mb/s,39 kb/s,55 kb/s\n2026-12-03 07:53:00,89.1 Mb/s,37 kb/s,234 kb/s\n2026-12-03 07:53:30,89.1 Mb/s,37 kb/s,234 kb/s\n2026-12-03 07:54:00,94.7 Mb/s,789 kb/s,41 kb/s\n2026-12-03 07:54:30,94.7 Mb/s,789 kb/s,41 kb/s\n2026-12-03 07:55:00,26.0 Mb/s,1.12 Mb/s,21 kb/s\n2026-12-03 07:55:30,26.0 Mb/s,1.12 Mb/s,21 kb/s\n2026-12-03 07:56:00,107 Mb/s,34 kb/s,44 kb/s\n2026-12-03 07:56:30,107 Mb/s,34 kb/s,44 kb/s\n2026-12-03 07:57:00,31.3 Mb/s,42 kb/s,59.0 kb/s\n2026-12-03 07:57:30,31.3 Mb/s,42 kb/s,59.0 kb/s\n2026-12-03 07:58:00,25.8 Mb/s,46 kb/s,59.0 kb/s\n2026-12-03 07:58:30,25.8 Mb/s,46 kb/s,59.0 kb/s\n2026-12-03 07:59:00,41.6 Mb/s,36 kb/s,236 kb/s\n2026-12-03 07:59:30,41.6 Mb/s,36 kb/s,236 kb/s\n2026-12-03 08:00:00,46.2 Mb/s,44 kb/s,236 kb/s\n2026-12-03 08:00:30,46.2 Mb/s,44 kb/s,236 kb/s\n2026-12-03 08:01:00,46.9 Mb/s,45 kb/s,58 kb/s\n2026-12-03 08:01:30,46.9 Mb/s,45 kb/s,58 kb/s\n2026-12-03 08:02:00,45.2 Mb/s,49 kb/s,61 kb/s\n2026-12-03 08:02:30,45.2 Mb/s,49 kb/s,61 kb/s\n2026-12-03 08:03:00,72.3 Mb/s,178 kb/s,64 kb/s\n2026-12-03 08:03:30,72.3 Mb/s,178 kb/s,64 kb/s\n2026-12-03 08:04:00,50.5 Mb/s,262 kb/s,46 kb/s\n2026-12-03 08:04:30,50.5 Mb/s,262 kb/s,46 kb/s\n2026-12-03 08:05:00,201 Mb/s,228 kb/s,253 kb/s\n2026-12-03 08:05:30,201 Mb/s,228 kb/s,253 kb/s\n2026-12-03 08:06:00,45.7 Mb/s,251 kb/s,52 kb/s\n2026-12-03 08:06:30,45.7 Mb/s,251 kb/s,52 kb/s\n2026-12-03 08:07:00,87.7 Mb/s,264 kb/s,246 kb/s\n2026-12-03 08:07:30,87.7 Mb/s,264 kb/s,246 kb/s\n2026-12-03 08:08:00,52.0 Mb/s,262 kb/s,233 kb/s\n2026-12-03 08:08:30,52.0 Mb/s,262 kb/s,233 kb/s\n2026-12-03 08:09:00,36.1 Mb/s,241 kb/s,57 kb/s\n2026-12-03 08:09:30,36.1 Mb/s,241 kb/s,57 kb/s\n2026-12-03 08:10:00,75.7 Mb/s,150 kb/s,59.0 kb/s\n2026-12-03 08:10:30,75.7 Mb/s,150 kb/s,59.0 kb/s\n2026-12-03 08:11:00,45.6 Mb/s,126 kb/s,239 kb/s\n2026-12-03 08:11:30,45.6 Mb/s,126 kb/s,239 kb/s\n2026-12-03 08:12:00,68.2 Mb/s,268 kb/s,47 kb/s\n2026-12-03 08:12:30,68.2 Mb/s,268 kb/s,47 kb/s\n2026-12-03 08:13:00,63.3 Mb/s,261 kb/s,52 kb/s\n2026-12-03 08:13:30,63.3 Mb/s,261 kb/s,52 kb/s\n2026-12-03 08:14:00,123 Mb/s,84 kb/s,46 kb/s\n2026-12-03 08:14:30,123 Mb/s,84 kb/s,46 kb/s\n2026-12-03 08:15:00,80.3 Mb/s,131 kb/s,50 kb/s\n2026-12-03 08:15:30,80.3 Mb/s,131 kb/s,50 kb/s\n2026-12-03 08:16:00,87.8 Mb/s,260 kb/s,46 kb/s\n2026-12-03 08:16:30,87.8 Mb/s,260 kb/s,46 kb/s\n2026-12-03 08:17:00,43.1 Mb/s,150 kb/s,47 kb/s\n2026-12-03 08:17:30,43.1 Mb/s,150 kb/s,47 kb/s\n2026-12-03 08:18:00,82.7 Mb/s,134 kb/s,60 kb/s\n2026-12-03 08:18:30,82.7 Mb/s,134 kb/s,60 kb/s\n2026-12-03 08:19:00,75.2 Mb/s,51.0 kb/s,51.0 kb/s\n2026-12-03 08:19:30,75.2 Mb/s,51.0 kb/s,51.0 kb/s\n2026-12-03 08:20:00,122 Mb/s,105 kb/s,47 kb/s\n2026-12-03 08:20:30,122 Mb/s,105 kb/s,47 kb/s\n2026-12-03 08:21:00,80.8 Mb/s,187 kb/s,54 kb/s\n2026-12-03 08:21:30,80.8 Mb/s,187 kb/s,54 kb/s\n2026-12-03 08:22:00,123 Mb/s,181 kb/s,50 kb/s\n2026-12-03 08:22:30,123 Mb/s,181 kb/s,50 kb/s\n2026-12-03 08:23:00,73.9 Mb/s,1.03 Mb/s,48 kb/s\n2026-12-03 08:23:30,73.9 Mb/s,1.03 Mb/s,48 kb/s\n2026-12-03 08:24:00,76.3 Mb/s,906 kb/s,46 kb/s\n2026-12-03 08:24:30,76.3 Mb/s,906 kb/s,46 kb/s\n2026-12-03 08:25:00,110 Mb/s,1.28 Mb/s,45 kb/s\n2026-12-03 08:25:30,110 Mb/s,1.28 Mb/s,45 kb/s\n2026-12-03 08:26:00,108 Mb/s,1.52 Mb/s,41 kb/s\n2026-12-03 08:26:30,108 Mb/s,1.52 Mb/s,41 kb/s\n2026-12-03 08:27:00,170 Mb/s,1.75 Mb/s,44 kb/s\n2026-12-03 08:27:30,170 Mb/s,1.75 Mb/s,44 kb/s\n2026-12-03 08:28:00,77.8 Mb/s,1.34 Mb/s,53 kb/s\n2026-12-03 08:28:30,77.8 Mb/s,1.34 Mb/s,53 kb/s\n2026-12-03 08:29:00,159 Mb/s,1.37 Mb/s,44 kb/s\n2026-12-03 08:29:30,159 Mb/s,1.37 Mb/s,44 kb/s\n2026-12-03 08:30:00,79.3 Mb/s,1.29 Mb/s,52 kb/s\n2026-12-03 08:30:30,79.3 Mb/s,1.29 Mb/s,52 kb/s\n2026-12-03 08:31:00,208 Mb/s,1.51 Mb/s,46 kb/s\n2026-12-03 08:31:30,208 Mb/s,1.51 Mb/s,46 kb/s\n2026-12-03 08:32:00,74.3 Mb/s,1.88 Mb/s,53 kb/s\n2026-12-03 08:32:30,74.3 Mb/s,1.88 Mb/s,53 kb/s\n2026-12-03 08:33:00,83.0 Mb/s,1.53 Mb/s,47 kb/s\n2026-12-03 08:33:30,83.0 Mb/s,1.53 Mb/s,47 kb/s\n2026-12-03 08:34:00,300 Mb/s,1.73 Mb/s,47 kb/s\n2026-12-03 08:34:30,300 Mb/s,1.73 Mb/s,47 kb/s\n2026-12-03 08:35:00,58.8 Mb/s,1.45 Mb/s,54 kb/s\n2026-12-03 08:35:30,58.8 Mb/s,1.45 Mb/s,54 kb/s\n2026-12-03 08:36:00,145 Mb/s,3.01 Mb/s,51.0 kb/s\n2026-12-03 08:36:30,145 Mb/s,3.01 Mb/s,51.0 kb/s\n2026-12-03 08:37:00,255 Mb/s,1.12 Mb/s,46 kb/s\n2026-12-03 08:37:30,255 Mb/s,1.12 Mb/s,46 kb/s\n2026-12-03 08:38:00,40.9 Mb/s,1.49 Mb/s,10 kb/s\n2026-12-03 08:38:30,40.9 Mb/s,1.49 Mb/s,10 kb/s\n2026-12-03 08:39:00,332 Mb/s,1.81 Mb/s,44 kb/s\n2026-12-03 08:39:30,332 Mb/s,1.81 Mb/s,44 kb/s\n2026-12-03 08:40:00,85.6 Mb/s,1.63 Mb/s,37 kb/s\n2026-12-03 08:40:30,85.6 Mb/s,1.63 Mb/s,37 kb/s\n2026-12-03 08:41:00,115 Mb/s,2.22 Mb/s,40 kb/s\n2026-12-03 08:41:30,115 Mb/s,2.22 Mb/s,40 kb/s\n2026-12-03 08:42:00,149 Mb/s,3.22 Mb/s,46 kb/s\n2026-12-03 08:42:30,149 Mb/s,3.22 Mb/s,46 kb/s\n2026-12-03 08:43:00,142 Mb/s,1.87 Mb/s,40 kb/s\n2026-12-03 08:43:30,142 Mb/s,1.87 Mb/s,40 kb/s\n2026-12-03 08:44:00,156 Mb/s,2.15 Mb/s,49 kb/s\n2026-12-03 08:44:30,156 Mb/s,2.15 Mb/s,49 kb/s\n2026-12-03 08:45:00,103 Mb/s,2.41 Mb/s,49 kb/s\n2026-12-03 08:45:30,103 Mb/s,2.41 Mb/s,49 kb/s\n2026-12-03 08:46:00,205 Mb/s,3.72 Mb/s,49 kb/s\n2026-12-03 08:46:30,205 Mb/s,3.72 Mb/s,49 kb/s\n2026-12-03 08:47:00,152 Mb/s,5.58 Mb/s,121 kb/s\n2026-12-03 08:47:30,152 Mb/s,5.58 Mb/s,121 kb/s\n2026-12-03 08:48:00,133 Mb/s,5.78 Mb/s,44 kb/s\n2026-12-03 08:48:30,133 Mb/s,5.78 Mb/s,44 kb/s\n2026-12-03 08:49:00,146 Mb/s,4.93 Mb/s,46 kb/s\n2026-12-03 08:49:30,146 Mb/s,4.93 Mb/s,46 kb/s\n2026-12-03 08:50:00,154 Mb/s,4.29 Mb/s,44 kb/s\n2026-12-03 08:50:30,154 Mb/s,4.29 Mb/s,44 kb/s\n2026-12-03 08:51:00,287 Mb/s,4.54 Mb/s,45 kb/s\n2026-12-03 08:51:30,287 Mb/s,4.54 Mb/s,45 kb/s\n2026-12-03 08:52:00,220 Mb/s,5.04 Mb/s,47 kb/s\n2026-12-03 08:52:30,220 Mb/s,5.04 Mb/s,47 kb/s\n2026-12-03 08:53:00,585 Mb/s,3.61 Mb/s,52 kb/s\n2026-12-03 08:53:30,585 Mb/s,3.61 Mb/s,52 kb/s\n2026-12-03 08:54:00,421 Mb/s,2.78 Mb/s,48 kb/s\n2026-12-03 08:54:30,421 Mb/s,2.78 Mb/s,48 kb/s\n2026-12-03 08:55:00,316 Mb/s,1.97 Mb/s,48 kb/s\n2026-12-03 08:55:30,316 Mb/s,1.97 Mb/s,48 kb/s\n2026-12-03 08:56:00,381 Mb/s,2.84 Mb/s,60 kb/s\n2026-12-03 08:56:30,381 Mb/s,2.84 Mb/s,60 kb/s\n2026-12-03 08:57:00,313 Mb/s,2.38 Mb/s,55 kb/s\n2026-12-03 08:57:30,313 Mb/s,2.38 Mb/s,55 kb/s\n2026-12-03 08:58:00,662 Mb/s,2.54 Mb/s,54 kb/s\n2026-12-03 08:58:30,662 Mb/s,2.54 Mb/s,54 kb/s\n2026-12-03 08:59:00,223 Mb/s,2.38 Mb/s,44 kb/s\n2026-12-03 08:59:30,223 Mb/s,2.38 Mb/s,44 kb/s\n2026-12-03 09:00:00,335 Mb/s,3.13 Mb/s,49 kb/s\n2026-12-03 09:00:30,335 Mb/s,3.13 Mb/s,49 kb/s\n2026-12-03 09:01:00,308 Mb/s,3.13 Mb/s,49 kb/s\n2026-12-03 09:01:30,308 Mb/s,3.13 Mb/s,49 kb/s\n2026-12-03 09:02:00,187 Mb/s,7.57 Mb/s,58 kb/s\n2026-12-03 09:02:30,187 Mb/s,7.57 Mb/s,58 kb/s\n2026-12-03 09:03:00,225 Mb/s,3.43 Mb/s,231 kb/s\n2026-12-03 09:03:30,225 Mb/s,3.43 Mb/s,231 kb/s\n2026-12-03 09:04:00,233 Mb/s,4.41 Mb/s,56 kb/s\n2026-12-03 09:04:30,233 Mb/s,4.41 Mb/s,56 kb/s\n2026-12-03 09:05:00,289 Mb/s,4.17 Mb/s,45 kb/s\n2026-12-03 09:05:30,289 Mb/s,4.17 Mb/s,45 kb/s\n2026-12-03 09:06:00,198 Mb/s,3.26 Mb/s,62 kb/s\n2026-12-03 09:06:30,198 Mb/s,3.26 Mb/s,62 kb/s\n2026-12-03 09:07:00,247 Mb/s,3.24 Mb/s,224 kb/s\n2026-12-03 09:07:30,247 Mb/s,3.24 Mb/s,224 kb/s\n2026-12-03 09:08:00,241 Mb/s,2.71 Mb/s,49 kb/s\n2026-12-03 09:08:30,241 Mb/s,2.71 Mb/s,49 kb/s\n2026-12-03 09:09:00,198 Mb/s,4.58 Mb/s,46 kb/s\n2026-12-03 09:09:30,198 Mb/s,4.58 Mb/s,46 kb/s\n2026-12-03 09:10:00,154 Mb/s,4.79 Mb/s,55 kb/s\n2026-12-03 09:10:30,154 Mb/s,4.79 Mb/s,55 kb/s\n2026-12-03 09:11:00,211 Mb/s,2.66 Mb/s,57 kb/s\n2026-12-03 09:11:30,211 Mb/s,2.66 Mb/s,57 kb/s\n2026-12-03 09:12:00,202 Mb/s,4.46 Mb/s,58 kb/s\n2026-12-03 09:12:30,202 Mb/s,4.46 Mb/s,58 kb/s\n2026-12-03 09:13:00,260 Mb/s,4.74 Mb/s,48 kb/s\n2026-12-03 09:13:30,260 Mb/s,4.74 Mb/s,48 kb/s\n2026-12-03 09:14:00,222 Mb/s,4.59 Mb/s,53 kb/s\n2026-12-03 09:14:30,222 Mb/s,4.59 Mb/s,53 kb/s\n2026-12-03 09:15:00,413 Mb/s,4.35 Mb/s,51.0 kb/s\n2026-12-03 09:15:30,413 Mb/s,4.35 Mb/s,51.0 kb/s\n2026-12-03 09:16:00,463 Mb/s,3.83 Mb/s,59.0 kb/s\n2026-12-03 09:16:30,463 Mb/s,3.83 Mb/s,59.0 kb/s\n2026-12-03 09:17:00,335 Mb/s,5.22 Mb/s,55 kb/s\n2026-12-03 09:17:30,335 Mb/s,5.22 Mb/s,55 kb/s\n2026-12-03 09:18:00,381 Mb/s,4.57 Mb/s,57 kb/s\n2026-12-03 09:18:30,381 Mb/s,4.57 Mb/s,57 kb/s\n2026-12-03 09:19:00,455 Mb/s,2.95 Mb/s,50 kb/s\n2026-12-03 09:19:30,455 Mb/s,2.95 Mb/s,50 kb/s\n2026-12-03 09:20:00,437 Mb/s,4.01 Mb/s,58 kb/s\n2026-12-03 09:20:30,437 Mb/s,4.01 Mb/s,58 kb/s\n2026-12-03 09:21:00,338 Mb/s,3.96 Mb/s,51.0 kb/s\n2026-12-03 09:21:30,338 Mb/s,3.96 Mb/s,51.0 kb/s\n2026-12-03 09:22:00,518 Mb/s,3.58 Mb/s,227 kb/s\n2026-12-03 09:22:30,518 Mb/s,3.58 Mb/s,227 kb/s\n2026-12-03 09:23:00,319 Mb/s,3.33 Mb/s,47 kb/s\n2026-12-03 09:23:30,319 Mb/s,3.33 Mb/s,47 kb/s\n2026-12-03 09:24:00,357 Mb/s,2.54 Mb/s,56 kb/s\n2026-12-03 09:24:30,357 Mb/s,2.54 Mb/s,56 kb/s\n2026-12-03 09:25:00,316 Mb/s,3.14 Mb/s,242 kb/s\n2026-12-03 09:25:30,316 Mb/s,3.14 Mb/s,242 kb/s\n2026-12-03 09:26:00,440 Mb/s,2.93 Mb/s,61 kb/s\n2026-12-03 09:26:30,440 Mb/s,2.93 Mb/s,61 kb/s\n2026-12-03 09:27:00,315 Mb/s,3.32 Mb/s,50 kb/s\n2026-12-03 09:27:30,315 Mb/s,3.32 Mb/s,50 kb/s\n2026-12-03 09:28:00,432 Mb/s,3.39 Mb/s,49 kb/s\n2026-12-03 09:28:30,432 Mb/s,3.39 Mb/s,49 kb/s\n2026-12-03 09:29:00,240 Mb/s,2.16 Mb/s,51.0 kb/s\n2026-12-03 09:29:30,240 Mb/s,2.16 Mb/s,51.0 kb/s\n2026-12-03 09:30:00,558 Mb/s,2.90 Mb/s,53 kb/s\n2026-12-03 09:30:30,558 Mb/s,2.90 Mb/s,53 kb/s\n2026-12-03 09:31:00,386 Mb/s,2.94 Mb/s,89 kb/s\n2026-12-03 09:31:30,386 Mb/s,2.94 Mb/s,89 kb/s\n2026-12-03 09:32:00,524 Mb/s,5.77 Mb/s,2.92 Mb/s\n2026-12-03 09:32:30,524 Mb/s,5.77 Mb/s,2.92 Mb/s\n2026-12-03 09:33:00,263 Mb/s,10.7 Mb/s,51.0 kb/s\n2026-12-03 09:33:30,263 Mb/s,10.7 Mb/s,51.0 kb/s\n2026-12-03 09:34:00,394 Mb/s,9.08 Mb/s,59.0 kb/s\n2026-12-03 09:34:30,394 Mb/s,9.08 Mb/s,59.0 kb/s\n2026-12-03 09:35:00,348 Mb/s,8.50 Mb/s,107 kb/s\n2026-12-03 09:35:30,348 Mb/s,8.50 Mb/s,107 kb/s\n2026-12-03 09:36:00,228 Mb/s,9.73 Mb/s,3.38 Mb/s\n2026-12-03 09:36:30,228 Mb/s,9.73 Mb/s,3.38 Mb/s\n2026-12-03 09:37:00,361 Mb/s,5.49 Mb/s,620 kb/s\n2026-12-03 09:37:30,361 Mb/s,5.49 Mb/s,620 kb/s\n2026-12-03 09:38:00,401 Mb/s,4.32 Mb/s,60 kb/s\n2026-12-03 09:38:30,401 Mb/s,4.32 Mb/s,60 kb/s\n2026-12-03 09:39:00,351 Mb/s,1.58 Mb/s,1.80 Mb/s\n2026-12-03 09:39:30,351 Mb/s,1.58 Mb/s,1.80 Mb/s\n2026-12-03 09:40:00,253 Mb/s,2.68 Mb/s,53 kb/s\n2026-12-03 09:40:30,253 Mb/s,2.68 Mb/s,53 kb/s\n2026-12-03 09:41:00,329 Mb/s,2.02 Mb/s,68 kb/s\n2026-12-03 09:41:30,329 Mb/s,2.02 Mb/s,68 kb/s\n2026-12-03 09:42:00,322 Mb/s,3.29 Mb/s,318 kb/s\n2026-12-03 09:42:30,322 Mb/s,3.29 Mb/s,318 kb/s\n2026-12-03 09:43:00,371 Mb/s,3.95 Mb/s,242 kb/s\n2026-12-03 09:43:30,371 Mb/s,3.95 Mb/s,242 kb/s\n2026-12-03 09:44:00,326 Mb/s,2.75 Mb/s,98 kb/s\n2026-12-03 09:44:30,326 Mb/s,2.75 Mb/s,98 kb/s\n2026-12-03 09:45:00,324 Mb/s,3.14 Mb/s,1.11 Mb/s\n2026-12-03 09:45:30,324 Mb/s,3.14 Mb/s,1.11 Mb/s\n2026-12-03 09:46:00,400 Mb/s,2.71 Mb/s,59.0 kb/s\n2026-12-03 09:46:30,400 Mb/s,2.71 Mb/s,59.0 kb/s\n2026-12-03 09:47:00,287 Mb/s,2.55 Mb/s,70 kb/s\n2026-12-03 09:47:30,287 Mb/s,2.55 Mb/s,70 kb/s\n2026-12-03 09:48:00,297 Mb/s,2.24 Mb/s,59.0 kb/s\n2026-12-03 09:48:30,297 Mb/s,2.24 Mb/s,59.0 kb/s\n2026-12-03 09:49:00,320 Mb/s,6.25 Mb/s,65 kb/s\n2026-12-03 09:49:30,320 Mb/s,6.25 Mb/s,65 kb/s\n2026-12-03 09:50:00,247 Mb/s,5.02 Mb/s,66 kb/s\n2026-12-03 09:50:30,247 Mb/s,5.02 Mb/s,66 kb/s\n2026-12-03 09:51:00,306 Mb/s,5.95 Mb/s,54 kb/s\n2026-12-03 09:51:30,306 Mb/s,5.95 Mb/s,54 kb/s\n2026-12-03 09:52:00,356 Mb/s,8.13 Mb/s,236 kb/s\n2026-12-03 09:52:30,356 Mb/s,8.13 Mb/s,236 kb/s\n2026-12-03 09:53:00,304 Mb/s,7.12 Mb/s,56 kb/s\n2026-12-03 09:53:30,304 Mb/s,7.12 Mb/s,56 kb/s\n2026-12-03 09:54:00,278 Mb/s,6.05 Mb/s,518 kb/s\n2026-12-03 09:54:30,278 Mb/s,6.05 Mb/s,518 kb/s\n2026-12-03 09:55:00,369 Mb/s,6.93 Mb/s,49 kb/s\n2026-12-03 09:55:30,369 Mb/s,6.93 Mb/s,49 kb/s\n2026-12-03 09:56:00,310 Mb/s,7.46 Mb/s,332 kb/s\n2026-12-03 09:56:30,310 Mb/s,7.46 Mb/s,332 kb/s\n2026-12-03 09:57:00,348 Mb/s,8.26 Mb/s,331 kb/s\n2026-12-03 09:57:30,348 Mb/s,8.26 Mb/s,331 kb/s\n2026-12-03 09:58:00,479 Mb/s,8.63 Mb/s,1.22 Mb/s\n2026-12-03 09:58:30,479 Mb/s,8.63 Mb/s,1.22 Mb/s\n2026-12-03 09:59:00,732 Mb/s,10.7 Mb/s,518 kb/s\n2026-12-03 09:59:30,732 Mb/s,10.7 Mb/s,518 kb/s\n2026-12-03 10:00:00,545 Mb/s,7.79 Mb/s,1.78 Mb/s\n2026-12-03 10:00:30,545 Mb/s,7.79 Mb/s,1.78 Mb/s\n2026-12-03 10:01:00,382 Mb/s,11.2 Mb/s,867 kb/s\n2026-12-03 10:01:30,382 Mb/s,11.2 Mb/s,867 kb/s\n2026-12-03 10:02:00,333 Mb/s,21.6 Mb/s,197 kb/s\n2026-12-03 10:02:30,333 Mb/s,21.6 Mb/s,197 kb/s\n2026-12-03 10:03:00,237 Mb/s,24.1 Mb/s,138 kb/s\n2026-12-03 10:03:30,237 Mb/s,24.1 Mb/s,138 kb/s\n2026-12-03 10:04:00,303 Mb/s,32.7 Mb/s,47 kb/s\n2026-12-03 10:04:30,303 Mb/s,32.7 Mb/s,47 kb/s\n2026-12-03 10:05:00,392 Mb/s,33.3 Mb/s,64 kb/s\n2026-12-03 10:05:30,392 Mb/s,33.3 Mb/s,64 kb/s\n2026-12-03 10:06:00,450 Mb/s,33.7 Mb/s,59.0 kb/s\n2026-12-03 10:06:30,450 Mb/s,33.7 Mb/s,59.0 kb/s\n2026-12-03 10:07:00,366 Mb/s,33.6 Mb/s,886 kb/s\n2026-12-03 10:07:30,366 Mb/s,33.6 Mb/s,886 kb/s\n2026-12-03 10:08:00,403 Mb/s,32.7 Mb/s,56 kb/s\n2026-12-03 10:08:30,403 Mb/s,32.7 Mb/s,56 kb/s\n2026-12-03 10:09:00,313 Mb/s,36.5 Mb/s,50 kb/s\n2026-12-03 10:09:30,313 Mb/s,36.5 Mb/s,50 kb/s\n2026-12-03 10:10:00,315 Mb/s,30.1 Mb/s,92 kb/s\n2026-12-03 10:10:30,315 Mb/s,30.1 Mb/s,92 kb/s\n2026-12-03 10:11:00,366 Mb/s,31.8 Mb/s,47 kb/s\n2026-12-03 10:11:30,366 Mb/s,31.8 Mb/s,47 kb/s\n2026-12-03 10:12:00,590 Mb/s,26.0 Mb/s,63 kb/s\n2026-12-03 10:12:30,590 Mb/s,26.0 Mb/s,63 kb/s\n2026-12-03 10:13:00,394 Mb/s,24.3 Mb/s,50 kb/s\n2026-12-03 10:13:30,394 Mb/s,24.3 Mb/s,50 kb/s\n2026-12-03 10:14:00,515 Mb/s,26.4 Mb/s,51.0 kb/s\n2026-12-03 10:14:30,515 Mb/s,26.4 Mb/s,51.0 kb/s\n2026-12-03 10:15:00,400 Mb/s,23.4 Mb/s,240 kb/s\n2026-12-03 10:15:30,400 Mb/s,23.4 Mb/s,240 kb/s\n2026-12-03 10:16:00,534 Mb/s,27.9 Mb/s,57 kb/s\n2026-12-03 10:16:30,534 Mb/s,27.9 Mb/s,57 kb/s\n2026-12-03 10:17:00,325 Mb/s,31.7 Mb/s,58 kb/s\n2026-12-03 10:17:30,325 Mb/s,31.7 Mb/s,58 kb/s\n2026-12-03 10:18:00,688 Mb/s,35.4 Mb/s,65 kb/s\n2026-12-03 10:18:30,688 Mb/s,35.4 Mb/s,65 kb/s\n2026-12-03 10:19:00,414 Mb/s,26.1 Mb/s,393 kb/s\n2026-12-03 10:19:30,414 Mb/s,26.1 Mb/s,393 kb/s\n2026-12-03 10:20:00,510 Mb/s,28.4 Mb/s,54 kb/s\n2026-12-03 10:20:30,510 Mb/s,28.4 Mb/s,54 kb/s\n2026-12-03 10:21:00,400 Mb/s,28.1 Mb/s,113 kb/s\n2026-12-03 10:21:30,400 Mb/s,28.1 Mb/s,113 kb/s\n2026-12-03 10:22:00,379 Mb/s,22.4 Mb/s,77 kb/s\n2026-12-03 10:22:30,379 Mb/s,22.4 Mb/s,77 kb/s\n2026-12-03 10:23:00,615 Mb/s,26.4 Mb/s,101 kb/s\n2026-12-03 10:23:30,615 Mb/s,26.4 Mb/s,101 kb/s\n2026-12-03 10:24:00,320 Mb/s,20.6 Mb/s,68 kb/s\n2026-12-03 10:24:30,320 Mb/s,20.6 Mb/s,68 kb/s\n2026-12-03 10:25:00,294 Mb/s,21.0 Mb/s,71.0 kb/s\n2026-12-03 10:25:30,294 Mb/s,21.0 Mb/s,71.0 kb/s\n2026-12-03 10:26:00,526 Mb/s,23.0 Mb/s,66 kb/s\n2026-12-03 10:26:30,526 Mb/s,23.0 Mb/s,66 kb/s\n2026-12-03 10:27:00,384 Mb/s,16.5 Mb/s,842 kb/s\n2026-12-03 10:27:30,384 Mb/s,16.5 Mb/s,842 kb/s\n2026-12-03 10:28:00,350 Mb/s,16.4 Mb/s,110 kb/s\n2026-12-03 10:28:30,350 Mb/s,16.4 Mb/s,110 kb/s\n2026-12-03 10:29:00,303 Mb/s,17.0 Mb/s,50 kb/s\n2026-12-03 10:29:30,303 Mb/s,17.0 Mb/s,50 kb/s\n2026-12-03 10:30:00,384 Mb/s,18.9 Mb/s,3.18 Mb/s\n2026-12-03 10:30:30,384 Mb/s,18.9 Mb/s,3.18 Mb/s\n2026-12-03 10:31:00,416 Mb/s,17.4 Mb/s,825 kb/s\n2026-12-03 10:31:30,416 Mb/s,17.4 Mb/s,825 kb/s\n2026-12-03 10:32:00,434 Mb/s,27.1 Mb/s,985 kb/s\n2026-12-03 10:32:30,434 Mb/s,27.1 Mb/s,985 kb/s\n2026-12-03 10:33:00,427 Mb/s,42.6 Mb/s,881 kb/s\n2026-12-03 10:33:30,427 Mb/s,42.6 Mb/s,881 kb/s\n2026-12-03 10:34:00,683 Mb/s,39.6 Mb/s,66 kb/s\n2026-12-03 10:34:30,683 Mb/s,39.6 Mb/s,66 kb/s\n2026-12-03 10:35:00,485 Mb/s,39.5 Mb/s,1.43 Mb/s\n2026-12-03 10:35:30,485 Mb/s,39.5 Mb/s,1.43 Mb/s\n2026-12-03 10:36:00,662 Mb/s,41.3 Mb/s,100 kb/s\n2026-12-03 10:36:30,662 Mb/s,41.3 Mb/s,100 kb/s\n2026-12-03 10:37:00,572 Mb/s,37.1 Mb/s,55 kb/s\n2026-12-03 10:37:30,572 Mb/s,37.1 Mb/s,55 kb/s\n2026-12-03 10:38:00,363 Mb/s,35.5 Mb/s,99 kb/s\n2026-12-03 10:38:30,363 Mb/s,35.5 Mb/s,99 kb/s\n2026-12-03 10:39:00,463 Mb/s,31.8 Mb/s,60 kb/s\n2026-12-03 10:39:30,463 Mb/s,31.8 Mb/s,60 kb/s\n2026-12-03 10:40:00,617 Mb/s,32.4 Mb/s,106 kb/s\n2026-12-03 10:40:30,617 Mb/s,32.4 Mb/s,106 kb/s\n2026-12-03 10:41:00,609 Mb/s,30.1 Mb/s,82 kb/s\n2026-12-03 10:41:30,609 Mb/s,30.1 Mb/s,82 kb/s\n2026-12-03 10:42:00,677 Mb/s,27.0 Mb/s,240 kb/s\n2026-12-03 10:42:30,677 Mb/s,27.0 Mb/s,240 kb/s\n2026-12-03 10:43:00,441 Mb/s,29.7 Mb/s,44 kb/s\n2026-12-03 10:43:30,441 Mb/s,29.7 Mb/s,44 kb/s\n2026-12-03 10:44:00,364 Mb/s,32.1 Mb/s,231 kb/s\n2026-12-03 10:44:30,364 Mb/s,32.1 Mb/s,231 kb/s\n2026-12-03 10:45:00,682 Mb/s,32.1 Mb/s,230 kb/s\n2026-12-03 10:45:30,682 Mb/s,32.1 Mb/s,230 kb/s\n2026-12-03 10:46:00,412 Mb/s,32.4 Mb/s,67 kb/s\n2026-12-03 10:46:30,412 Mb/s,32.4 Mb/s,67 kb/s\n2026-12-03 10:47:00,420 Mb/s,32.1 Mb/s,227 kb/s\n2026-12-03 10:47:30,420 Mb/s,32.1 Mb/s,227 kb/s\n2026-12-03 10:48:00,416 Mb/s,31.2 Mb/s,11.9 Mb/s\n2026-12-03 10:48:30,416 Mb/s,31.2 Mb/s,11.9 Mb/s\n2026-12-03 10:49:00,370 Mb/s,30.4 Mb/s,63 kb/s\n2026-12-03 10:49:30,370 Mb/s,30.4 Mb/s,63 kb/s\n2026-12-03 10:50:00,508 Mb/s,34.4 Mb/s,125 kb/s\n2026-12-03 10:50:30,508 Mb/s,34.4 Mb/s,125 kb/s\n2026-12-03 10:51:00,366 Mb/s,30.8 Mb/s,115 kb/s\n2026-12-03 10:51:30,366 Mb/s,30.8 Mb/s,115 kb/s\n2026-12-03 10:52:00,367 Mb/s,39 Mb/s,147 kb/s\n2026-12-03 10:52:30,367 Mb/s,39 Mb/s,147 kb/s\n2026-12-03 10:53:00,400 Mb/s,43.3 Mb/s,149 kb/s\n2026-12-03 10:53:30,400 Mb/s,43.3 Mb/s,149 kb/s\n2026-12-03 10:54:00,704 Mb/s,42.1 Mb/s,81 kb/s\n2026-12-03 10:54:30,704 Mb/s,42.1 Mb/s,81 kb/s\n2026-12-03 10:55:00,470 Mb/s,47.8 Mb/s,58 kb/s\n2026-12-03 10:55:30,470 Mb/s,47.8 Mb/s,58 kb/s\n2026-12-03 10:56:00,603 Mb/s,43.9 Mb/s,62 kb/s\n2026-12-03 10:56:30,603 Mb/s,43.9 Mb/s,62 kb/s\n2026-12-03 10:57:00,518 Mb/s,47.6 Mb/s,276 kb/s\n2026-12-03 10:57:30,518 Mb/s,47.6 Mb/s,276 kb/s\n2026-12-03 10:58:00,609 Mb/s,38.9 Mb/s,59.0 kb/s\n2026-12-03 10:58:30,609 Mb/s,38.9 Mb/s,59.0 kb/s\n2026-12-03 10:59:00,519 Mb/s,38.6 Mb/s,353 kb/s\n2026-12-03 10:59:30,519 Mb/s,38.6 Mb/s,353 kb/s\n2026-12-03 11:00:00,535 Mb/s,43.1 Mb/s,2.29 Mb/s\n2026-12-03 11:00:30,535 Mb/s,43.1 Mb/s,2.29 Mb/s\n2026-12-03 11:01:00,588 Mb/s,42.9 Mb/s,1.21 Mb/s\n2026-12-03 11:01:30,588 Mb/s,42.9 Mb/s,1.21 Mb/s\n2026-12-03 11:02:00,459 Mb/s,52.0 Mb/s,503 kb/s\n2026-12-03 11:02:30,459 Mb/s,52.0 Mb/s,503 kb/s\n2026-12-03 11:03:00,552 Mb/s,44.0 Mb/s,51.0 kb/s\n2026-12-03 11:03:30,552 Mb/s,44.0 Mb/s,51.0 kb/s\n2026-12-03 11:04:00,477 Mb/s,51.9 Mb/s,446 kb/s\n2026-12-03 11:04:30,477 Mb/s,51.9 Mb/s,446 kb/s\n2026-12-03 11:05:00,708 Mb/s,50.4 Mb/s,1.26 Mb/s\n2026-12-03 11:05:30,708 Mb/s,50.4 Mb/s,1.26 Mb/s\n2026-12-03 11:06:00,622 Mb/s,44.1 Mb/s,812 kb/s\n2026-12-03 11:06:30,622 Mb/s,44.1 Mb/s,812 kb/s\n2026-12-03 11:07:00,495 Mb/s,66.3 Mb/s,3.35 Mb/s\n2026-12-03 11:07:30,495 Mb/s,66.3 Mb/s,3.35 Mb/s\n2026-12-03 11:08:00,644 Mb/s,81.0 Mb/s,86.0 kb/s\n2026-12-03 11:08:30,644 Mb/s,81.0 Mb/s,86.0 kb/s\n2026-12-03 11:09:00,718 Mb/s,81.5 Mb/s,62 kb/s\n2026-12-03 11:09:30,718 Mb/s,81.5 Mb/s,62 kb/s\n2026-12-03 11:10:00,724 Mb/s,72.7 Mb/s,48 kb/s\n2026-12-03 11:10:30,724 Mb/s,72.7 Mb/s,48 kb/s\n2026-12-03 11:11:00,484 Mb/s,69.8 Mb/s,177 kb/s\n2026-12-03 11:11:30,484 Mb/s,69.8 Mb/s,177 kb/s\n2026-12-03 11:12:00,601 Mb/s,56.8 Mb/s,46 kb/s\n2026-12-03 11:12:30,601 Mb/s,56.8 Mb/s,46 kb/s\n2026-12-03 11:13:00,625 Mb/s,56.3 Mb/s,56 kb/s\n2026-12-03 11:13:30,625 Mb/s,56.3 Mb/s,56 kb/s\n2026-12-03 11:14:00,469 Mb/s,60.9 Mb/s,44 kb/s\n2026-12-03 11:14:30,469 Mb/s,60.9 Mb/s,44 kb/s\n2026-12-03 11:15:00,679 Mb/s,80.4 Mb/s,49 kb/s\n2026-12-03 11:15:30,679 Mb/s,80.4 Mb/s,49 kb/s\n2026-12-03 11:16:00,669 Mb/s,57.9 Mb/s,63 kb/s\n2026-12-03 11:16:30,669 Mb/s,57.9 Mb/s,63 kb/s\n2026-12-03 11:17:00,766 Mb/s,69.1 Mb/s,47 kb/s\n2026-12-03 11:17:30,766 Mb/s,69.1 Mb/s,47 kb/s\n2026-12-03 11:18:00,534 Mb/s,83.2 Mb/s,110 kb/s\n2026-12-03 11:18:30,534 Mb/s,83.2 Mb/s,110 kb/s\n2026-12-03 11:19:00,721 Mb/s,68.2 Mb/s,56 kb/s\n2026-12-03 11:19:30,721 Mb/s,68.2 Mb/s,56 kb/s\n2026-12-03 11:20:00,764 Mb/s,75.2 Mb/s,50 kb/s\n2026-12-03 11:20:30,764 Mb/s,75.2 Mb/s,50 kb/s\n2026-12-03 11:21:00,713 Mb/s,61.5 Mb/s,49 kb/s\n2026-12-03 11:21:30,713 Mb/s,61.5 Mb/s,49 kb/s\n2026-12-03 11:22:00,751 Mb/s,48.7 Mb/s,44 kb/s\n2026-12-03 11:22:30,751 Mb/s,48.7 Mb/s,44 kb/s\n2026-12-03 11:23:00,395 Mb/s,58.0 Mb/s,59.0 kb/s\n2026-12-03 11:23:30,395 Mb/s,58.0 Mb/s,59.0 kb/s\n2026-12-03 11:24:00,395 Mb/s,58.0 Mb/s,59.0 kb/s";</script>
+  <script>
+'use strict';
+
+(() => {
+  const COLORS = ['#57e3a3', '#ffa871', '#a88bfa', '#61b9ff', '#ff717d', '#e4cf6e', '#5fd3d8', '#f18ccc'];
+  const PRESETS = { '3m': 180000, '15m': 900000, '1h': 3600000, '3h': 10800000, '24h': 86400000 };
+  const PAGE_SIZE = 100;
+  const DB_NAME = 'linkpulse-local';
+  const STORE_NAME = 'workspace';
+  let db = null;
+  let dataset = null;
+  let rangePreset = '3h';
+  let customRange = null;
+  let compareMode = 'previous';
+  let customCompare = null;
+  let chartMode = 'overlay';
+  let selectedLinks = new Set();
+  let tablePage = 0;
+  let toastTimer = null;
+  let chartModel = null;
+  let visibleRows = [];
+
+  const $ = (selector) => document.querySelector(selector);
+  const $$ = (selector) => Array.from(document.querySelectorAll(selector));
+
+  function escapeHtml(value) {
+    return String(value ?? '').replace(/[&<>"']/g, (ch) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[ch]));
+  }
+  function csvEscape(value) {
+    const text = String(value ?? '');
+    return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+  }
+  function parseCsv(text, delimiter) {
+    const first = text.split(/\r?\n/, 1)[0] || '';
+    if (!delimiter) {
+      const candidates = [',', '\t', ';'];
+      delimiter = candidates.sort((a, b) => first.split(b).length - first.split(a).length)[0];
+    }
+    const rows = [];
+    let row = [], field = '', quoted = false;
+    for (let i = 0; i < text.length; i++) {
+      const c = text[i];
+      if (quoted) {
+        if (c === '"' && text[i + 1] === '"') { field += '"'; i++; }
+        else if (c === '"') quoted = false;
+        else field += c;
+      } else if (c === '"' && field.length === 0) quoted = true;
+      else if (c === delimiter) { row.push(field); field = ''; }
+      else if (c === '\n') { row.push(field.replace(/\r$/, '')); rows.push(row); row = []; field = ''; }
+      else field += c;
+    }
+    row.push(field.replace(/\r$/, ''));
+    if (row.some((cell) => cell.length) || rows.length === 0) rows.push(row);
+    return rows.filter((cells) => cells.some((cell) => String(cell).trim() !== ''));
+  }
+  function parseTimestamp(value) {
+    let text = String(value ?? '').trim().replace(/^\uFEFF/, '');
+    if (!text) return NaN;
+    // JavaScript engines vary on SQL-style timestamps; normalize the common form.
+    if (/^\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}/.test(text)) text = text.replace(/\s+/, 'T');
+    const parsed = Date.parse(text);
+    return Number.isFinite(parsed) ? parsed : NaN;
+  }
+  function parseRate(value) {
+    const raw = String(value ?? '').trim();
+    if (!raw) return { bps: null, valid: false, bare: false };
+    const match = raw.match(/^\s*([+-]?(?:\d+(?:[.,]\d+)*|[.,]\d+))\s*([kKmMgGtT]?)\s*(bits?|bytes?|[bB])?\s*(?:\/\s*s|ps)?\s*$/i);
+    if (!match) return { bps: null, valid: false, bare: false };
+    let numberText = match[1];
+    if (numberText.includes(',') && numberText.includes('.')) numberText = numberText.replace(/,/g, '');
+    else if (numberText.includes(',') && !/\d,\d{1,2}$/.test(numberText)) numberText = numberText.replace(/,/g, '');
+    else numberText = numberText.replace(',', '.');
+    const number = Number(numberText);
+    if (!Number.isFinite(number) || number < 0) return { bps: null, valid: false, bare: false };
+    const prefix = (match[2] || '').toLowerCase();
+    const scale = { '': 1, k: 1e3, m: 1e6, g: 1e9, t: 1e12 }[prefix] || 1;
+    const unitText = match[3] || '';
+    const isBytes = /^bytes?$/i.test(unitText) || unitText === 'B';
+    const bare = !match[2] && !unitText;
+    return { bps: number * scale * (isBytes ? 8 : 1), valid: true, bare };
+  }
+  function buildDataset(csvText, sourceName) {
+    const matrix = parseCsv(csvText);
+    if (matrix.length < 2) throw new Error('This CSV needs a header row and at least one data row.');
+    const headers = matrix[0].map((h) => String(h ?? '').replace(/^\uFEFF/, '').trim());
+    const timeIndex = headers.findIndex((h) => /^(time|timestamp|date.?time|datetime|date)$/i.test(h));
+    const ti = timeIndex >= 0 ? timeIndex : 0;
+    const linkIndexes = headers.map((h, i) => ({ h, i })).filter(({ h, i }) => i !== ti && h !== '');
+    if (!linkIndexes.length) throw new Error('No link columns found. Keep the timestamp in one column and one or more link-rate columns beside it.');
+    const rows = [];
+    let invalidTimes = 0, invalidRates = 0, bareRates = 0;
+    for (let r = 1; r < matrix.length; r++) {
+      const cells = matrix[r];
+      const tRaw = cells[ti] ?? '';
+      const t = parseTimestamp(tRaw);
+      if (!Number.isFinite(t)) { invalidTimes++; continue; }
+      const raw = linkIndexes.map(({ i }) => String(cells[i] ?? '').trim());
+      const parsed = raw.map(parseRate);
+      parsed.forEach((item) => { if (item.bare) bareRates++; else if (!item.valid && raw[parsed.indexOf(item)]) invalidRates++; });
+      const values = parsed.map((item) => item.valid ? item.bps : null);
+      const present = values.filter(Number.isFinite);
+      rows.push({ t, timestamp: String(tRaw).trim(), raw, values, combined: present.length ? present.reduce((a, b) => a + b, 0) : null });
+    }
+    if (rows.length === 0) throw new Error('No usable timestamps were found. Check the date/time column format.');
+    rows.sort((a, b) => a.t - b.t);
+    const timeSamples = rows.map((row) => row.t);
+    const intervals = [];
+    for (let i = 1; i < timeSamples.length; i++) if (timeSamples[i] > timeSamples[i - 1]) intervals.push(timeSamples[i] - timeSamples[i - 1]);
+    intervals.sort((a, b) => a - b);
+    const medianInterval = intervals.length ? intervals[Math.floor(intervals.length / 2)] : null;
+    const links = linkIndexes.map(({ h }, i) => ({ name: h, color: COLORS[i % COLORS.length] }));
+    return {
+      id: 'active', sourceName: sourceName || 'Imported CSV', links, rows,
+      minTime: rows[0].t, maxTime: rows[rows.length - 1].t,
+      medianInterval, invalidTimes, invalidRates, bareRates,
+      importedAt: new Date().toISOString()
+    };
+  }
+  function openDatabase() {
+    if (!('indexedDB' in window)) return Promise.resolve(null);
+    return new Promise((resolve) => {
+      try {
+        const request = indexedDB.open(DB_NAME, 1);
+        request.onupgradeneeded = () => {
+          const database = request.result;
+          if (!database.objectStoreNames.contains(STORE_NAME)) database.createObjectStore(STORE_NAME, { keyPath: 'id' });
+        };
+        request.onsuccess = () => resolve(request.result);
+        request.onerror = () => resolve(null);
+      } catch (_) { resolve(null); }
+    });
+  }
+  function saveWorkspace(value) {
+    const serialized = JSON.stringify(value);
+    try { localStorage.setItem('linkpulse-dataset', serialized); } catch (_) { /* IndexedDB remains the preferred larger store. */ }
+    if (db) {
+      try { const tx = db.transaction(STORE_NAME, 'readwrite'); tx.objectStore(STORE_NAME).put(value); } catch (_) { /* best effort */ }
+    }
+  }
+  function loadWorkspace() {
+    return new Promise((resolve) => {
+      if (db) {
+        try {
+          const request = db.transaction(STORE_NAME, 'readonly').objectStore(STORE_NAME).get('active');
+          request.onsuccess = () => resolve(request.result || readLocalFallback());
+          request.onerror = () => resolve(readLocalFallback());
+          return;
+        } catch (_) { /* use local fallback */ }
+      }
+      resolve(readLocalFallback());
+    });
+  }
+  function readLocalFallback() {
+    try { const saved = localStorage.getItem('linkpulse-dataset'); return saved ? JSON.parse(saved) : null; }
+    catch (_) { return null; }
+  }
+  function getRange() {
+    if (!dataset) return { start: 0, end: 0 };
+    if (rangePreset === 'all') return { start: dataset.minTime, end: dataset.maxTime };
+    if (rangePreset === 'custom' && customRange) return customRange;
+    const duration = PRESETS[rangePreset] || PRESETS['3h'];
+    return { start: Math.max(dataset.minTime, dataset.maxTime - duration), end: dataset.maxTime };
+  }
+  function rowsInRange(start, end) {
+    return dataset.rows.filter((row) => row.t >= start && row.t <= end);
+  }
+  function valueAt(row, index) {
+    if (index === -1) return row.combined;
+    return row.values[index];
+  }
+  function integrate(index, start, end) {
+    const rows = dataset.rows;
+    const left = Math.max(start, dataset.minTime);
+    const right = Math.min(end, dataset.maxTime);
+    if (right <= left) return 0;
+    let bits = 0;
+    for (let i = 1; i < rows.length; i++) {
+      const a = rows[i - 1], b = rows[i];
+      if (b.t <= left) continue;
+      if (a.t >= right) break;
+      const v0 = valueAt(a, index), v1 = valueAt(b, index);
+      if (!Number.isFinite(v0) || !Number.isFinite(v1) || b.t <= a.t) continue;
+      const segStart = Math.max(a.t, left), segEnd = Math.min(b.t, right);
+      if (segEnd <= segStart) continue;
+      const dt = b.t - a.t;
+      const f0 = (segStart - a.t) / dt, f1 = (segEnd - a.t) / dt;
+      const rate0 = v0 + (v1 - v0) * f0;
+      const rate1 = v0 + (v1 - v0) * f1;
+      bits += ((rate0 + rate1) / 2) * ((segEnd - segStart) / 1000);
+    }
+    return bits;
+  }
+  function percentile(values, p) {
+    const sorted = values.filter(Number.isFinite).sort((a, b) => a - b);
+    if (!sorted.length) return 0;
+    const position = (sorted.length - 1) * p;
+    const lower = Math.floor(position), upper = Math.ceil(position);
+    return sorted[lower] + (sorted[upper] - sorted[lower]) * (position - lower);
+  }
+  function periodMetrics(start, end) {
+    if (!dataset) return { usageBits: 0, avgBps: 0, peakBps: 0, p95Bps: 0, rows: [] };
+    const rows = rowsInRange(start, end);
+    const boundedStart = Math.max(start, dataset.minTime), boundedEnd = Math.min(end, dataset.maxTime);
+    const usageBits = integrate(-1, start, end);
+    const seconds = Math.max(0, (boundedEnd - boundedStart) / 1000);
+    const rates = rows.map((row) => row.combined).filter(Number.isFinite);
+    const observedPeak = rates.reduce((peak, rate) => Math.max(peak, rate), 0);
+    return {
+      usageBits,
+      avgBps: seconds > 0 ? usageBits / seconds : (rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0),
+      peakBps: observedPeak,
+      p95Bps: percentile(rates, .95),
+      rows
+    };
+  }
+  function formatRate(bps, decimals = 1) {
+    if (!Number.isFinite(bps) || bps <= 0) return '0 b/s';
+    const units = [['Tb/s', 1e12], ['Gb/s', 1e9], ['Mb/s', 1e6], ['kb/s', 1e3], ['b/s', 1]];
+    const [unit, scale] = units.find(([, value]) => bps >= value) || units[units.length - 1];
+    const value = bps / scale;
+    const digits = value >= 100 ? 0 : value >= 10 ? Math.min(decimals, 1) : decimals;
+    return `${value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: 0 })} ${unit}`;
+  }
+  function formatUsage(bits) {
+    const bytes = Math.max(0, bits) / 8;
+    const units = [['TB', 1e12], ['GB', 1e9], ['MB', 1e6], ['KB', 1e3], ['B', 1]];
+    const [unit, scale] = units.find(([, value]) => bytes >= value) || units[units.length - 1];
+    const value = bytes / scale;
+    const digits = value >= 100 ? 0 : value >= 10 ? 1 : 2;
+    return `${value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: value < 10 ? Math.min(2, digits) : 0 })} ${unit}`;
+  }
+  function localInputDate(timestamp) {
+    if (!Number.isFinite(timestamp)) return '';
+    const d = new Date(timestamp);
+    const pad = (v) => String(v).padStart(2, '0');
+    return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+  }
+  function parseInputDate(input) {
+    const value = input?.value;
+    return value ? new Date(value).getTime() : NaN;
+  }
+  function shortDate(timestamp) {
+    return new Date(timestamp).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  }
+  function preciseDate(timestamp) {
+    return new Date(timestamp).toLocaleString(undefined, { year: 'numeric', month: 'short', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit' });
+  }
+  function timeCoverageLabel(start, end) {
+    const sameDay = new Date(start).toDateString() === new Date(end).toDateString();
+    const opts = sameDay ? { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' } : { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' };
+    return `${new Date(start).toLocaleString(undefined, opts)} – ${new Date(end).toLocaleString(undefined, opts)}`;
+  }
+  function median(values) {
+    const xs = values.filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+    if (!xs.length) return null;
+    return xs[Math.floor(xs.length / 2)];
+  }
+  function displayInterval(ms) {
+    if (!ms) return 'unknown interval';
+    const sec = ms / 1000;
+    return sec >= 60 ? `~${(sec / 60).toFixed(sec >= 600 ? 0 : 1)} min intervals` : `~${Math.round(sec)} sec intervals`;
+  }
+  function showToast(message) {
+    const el = $('#toast');
+    el.textContent = message;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), 2700);
+  }
+  function activeRangeLabel(start, end) {
+    if (rangePreset === 'all') return 'Entire dataset';
+    if (rangePreset === 'custom') return 'Custom range';
+    const labels = { '3m': 'Last 3 minutes', '15m': 'Last 15 minutes', '1h': 'Last hour', '3h': 'Last 3 hours', '24h': 'Last 24 hours' };
+    return labels[rangePreset] || timeCoverageLabel(start, end);
+  }
+  function updateDatasetHeader() {
+    $('#datasetName').textContent = dataset.sourceName;
+    $('#datasetTopName').textContent = dataset.sourceName.replace(/\.csv$/i, '').slice(0, 28);
+    $('#datasetMeta').textContent = `${dataset.rows.length.toLocaleString()} samples · ${dataset.links.length} ${dataset.links.length === 1 ? 'link' : 'links'} · ${displayInterval(dataset.medianInterval)}`;
+    $('#coverageText').textContent = `${shortDate(dataset.minTime)} — ${shortDate(dataset.maxTime)}`;
+    $('#linkCountSide').textContent = String(dataset.links.length);
+    renderSidebarLinks();
+  }
+  function renderSidebarLinks() {
+    const parent = $('#sidebarLinks');
+    parent.replaceChildren();
+    dataset.links.forEach((link, i) => {
+      const button = document.createElement('button');
+      button.className = 'sidebar-link';
+      button.title = link.name;
+      button.innerHTML = `<span class="link-color" style="--link-color:${link.color}"></span><span>${escapeHtml(link.name)}</span><span class="link-state">${selectedLinks.has(i) ? 'ON' : 'OFF'}</span>`;
+      button.addEventListener('click', () => {
+        if (selectedLinks.has(i)) selectedLinks.delete(i); else selectedLinks.add(i);
+        renderDashboard();
+      });
+      parent.appendChild(button);
+    });
+  }
+  function renderMetrics(range, rows) {
+    const metrics = periodMetrics(range.start, range.end);
+    $('#metricUsage').textContent = formatUsage(metrics.usageBits);
+    $('#metricAverage').textContent = formatRate(metrics.avgBps);
+    $('#metricPeak').textContent = formatRate(metrics.peakBps);
+    $('#metricP95').textContent = formatRate(metrics.p95Bps);
+    $('#filteredCount').textContent = rows.length.toLocaleString();
+    $('#rangeContext').textContent = `${activeRangeLabel(range.start, range.end)} · latest sample anchored`;
+    const samplePeriod = rows.length > 1 ? (rows.at(-1).t - rows[0].t) / 1000 : 0;
+    $('#metricUsageUnit').textContent = samplePeriod ? `over ${Math.max(1, Math.round(samplePeriod / 60))} min` : 'estimated';
+    const spark = $('#usageSpark');
+    const points = rows.map((r) => r.combined).filter(Number.isFinite).slice(-45);
+    if (points.length > 1) {
+      const max = Math.max(...points) || 1;
+      const coords = points.map((v, i) => `${(i / (points.length - 1)) * 100},${23 - (v / max) * 20}`).join(' ');
+      spark.innerHTML = `<svg viewBox="0 0 100 24" preserveAspectRatio="none"><polyline points="${coords}" fill="none" stroke="#57e3a3" stroke-width="1.4" vector-effect="non-scaling-stroke"/><polyline points="0,24 ${coords} 100,24" fill="#57e3a3" opacity=".25"/></svg>`;
+    } else spark.replaceChildren();
+  }
+  function buildSeries(rows, includeCombined = true) {
+    const series = [];
+    if (includeCombined) series.push({ name: 'Combined', color: '#e8eeeb', index: -1, dashed: true });
+    dataset.links.forEach((link, index) => {
+      if (selectedLinks.has(index)) series.push({ name: link.name, color: link.color, index, dashed: false });
+    });
+    return series;
+  }
+  function renderLegend() {
+    const legend = $('#chartLegend');
+    legend.replaceChildren();
+    const items = [{ name: 'Combined', color: '#e8eeeb', index: -1, dashed: true }, ...dataset.links.map((link, i) => ({ ...link, index: i }))];
+    items.forEach((item) => {
+      const button = document.createElement('button');
+      button.className = `legend-item${item.index >= 0 && !selectedLinks.has(item.index) ? ' disabled' : ''}`;
+      button.innerHTML = `<span class="legend-swatch${item.index === -1 ? ' combined' : ''}" style="--legend-color:${item.color}"></span><span>${escapeHtml(item.name)}</span>`;
+      button.addEventListener('click', () => {
+        if (item.index === -1) { chartMode = chartMode === 'combined' ? 'overlay' : 'combined'; }
+        else if (selectedLinks.has(item.index)) selectedLinks.delete(item.index); else selectedLinks.add(item.index);
+        renderDashboard();
+      });
+      legend.appendChild(button);
+    });
+  }
+  function niceTop(value) {
+    if (!(value > 0)) return 1;
+    const power = Math.pow(10, Math.floor(Math.log10(value)));
+    const n = value / power;
+    const step = n <= 1 ? 1 : n <= 2 ? 2 : n <= 2.5 ? 2.5 : n <= 5 ? 5 : 10;
+    return step * power;
+  }
+  function tickRate(value) {
+    if (value === 0) return '0';
+    const units = [[1e12, 'T'], [1e9, 'G'], [1e6, 'M'], [1e3, 'k']];
+    const found = units.find(([scale]) => value >= scale);
+    if (!found) return String(Math.round(value));
+    return `${(value / found[0]).toFixed(value / found[0] >= 10 ? 0 : 1)}${found[1]}`;
+  }
+  function drawCanvas(canvas, series, rows, range, isMain = false) {
+    if (!canvas) return null;
+    const rect = canvas.getBoundingClientRect();
+    const width = Math.max(300, rect.width || canvas.parentElement?.clientWidth || 600);
+    const height = Math.max(105, rect.height || 220);
+    const dpr = Math.min(2, window.devicePixelRatio || 1);
+    canvas.width = Math.round(width * dpr);
+    canvas.height = Math.round(height * dpr);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const bounds = { left: isMain ? 55 : 41, right: width - 11, top: 10, bottom: height - (isMain ? 25 : 19) };
+    const plotWidth = Math.max(1, bounds.right - bounds.left), plotHeight = Math.max(1, bounds.bottom - bounds.top);
+    if (!rows.length) {
+      ctx.fillStyle = '#737c86'; ctx.font = '10px Inter, sans-serif'; ctx.textAlign = 'center'; ctx.fillText('No samples in this time range', width / 2, height / 2);
+      return { canvas, width, height, bounds, rows, series, range };
+    }
+    const step = Math.max(1, Math.ceil(rows.length / Math.max(500, Math.floor(plotWidth * 2))));
+    const drawRows = rows.filter((_, index) => index % step === 0 || index === rows.length - 1);
+    let maxValue = 0;
+    for (const row of drawRows) for (const s of series) { const v = valueAt(row, s.index); if (Number.isFinite(v)) maxValue = Math.max(maxValue, v); }
+    const ceiling = niceTop(maxValue * 1.08 || 1);
+    const x = (t) => bounds.left + (range.end === range.start ? 0 : ((t - range.start) / (range.end - range.start)) * plotWidth);
+    const y = (v) => bounds.bottom - (v / ceiling) * plotHeight;
+    ctx.font = '8px "DM Mono", monospace'; ctx.textAlign = 'right'; ctx.textBaseline = 'middle';
+    for (let i = 0; i <= 4; i++) {
+      const val = ceiling * i / 4, yy = y(val);
+      ctx.strokeStyle = '#20242a'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(bounds.left, Math.round(yy) + .5); ctx.lineTo(bounds.right, Math.round(yy) + .5); ctx.stroke();
+      if (isMain) { ctx.fillStyle = '#69727c'; ctx.fillText(tickRate(val), bounds.left - 8, yy); }
+    }
+    for (let i = 0; i <= 4; i++) {
+      const xx = bounds.left + plotWidth * i / 4;
+      ctx.strokeStyle = '#1a1e23'; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(Math.round(xx) + .5, bounds.top); ctx.lineTo(Math.round(xx) + .5, bounds.bottom); ctx.stroke();
+    }
+    for (const s of series) {
+      ctx.strokeStyle = s.color; ctx.lineWidth = s.index === -1 ? 1.8 : 1.35; ctx.lineJoin = 'round'; ctx.lineCap = 'round'; ctx.setLineDash(s.dashed ? [4, 4] : []); ctx.beginPath();
+      let active = false;
+      for (const row of drawRows) {
+        const v = valueAt(row, s.index);
+        if (!Number.isFinite(v)) { active = false; continue; }
+        const xx = x(row.t), yy = y(v);
+        if (!active) { ctx.moveTo(xx, yy); active = true; } else ctx.lineTo(xx, yy);
+      }
+      ctx.stroke(); ctx.setLineDash([]);
+    }
+    return { canvas, width, height, bounds, rows: drawRows, allRows: rows, series, range, x, y };
+  }
+  function setChartTooltip(model, event) {
+    if (!model || !model.allRows?.length) return;
+    const rect = model.canvas.getBoundingClientRect();
+    const targetX = event.clientX - rect.left;
+    const plot = model.bounds;
+    if (targetX < plot.left || targetX > plot.right) { $('#chartTooltip').classList.add('hidden'); return; }
+    const targetTime = model.range.start + ((targetX - plot.left) / (plot.right - plot.left)) * (model.range.end - model.range.start);
+    let nearest = model.allRows[0];
+    let best = Infinity;
+    for (const row of model.allRows) { const dist = Math.abs(row.t - targetTime); if (dist < best) { best = dist; nearest = row; } }
+    const x = model.x(nearest.t);
+    const ctx = model.canvas.getContext('2d'), dpr = Math.min(2, window.devicePixelRatio || 1);
+    ctx.save(); ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.strokeStyle = '#68727c'; ctx.setLineDash([3, 4]); ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, plot.top); ctx.lineTo(x, plot.bottom); ctx.stroke(); ctx.setLineDash([]);
+    for (const s of model.series) {
+      const value = valueAt(nearest, s.index);
+      if (!Number.isFinite(value)) continue;
+      ctx.fillStyle = s.color; ctx.beginPath(); ctx.arc(x, model.y(value), 3, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.restore();
+    const rowsHtml = model.series.map((s) => {
+      const value = valueAt(nearest, s.index);
+      if (!Number.isFinite(value)) return '';
+      return `<div class="tooltip-row"><span class="tooltip-key" style="--tooltip-color:${s.color}"><i></i>${escapeHtml(s.name)}</span><span class="tooltip-value">${escapeHtml(formatRate(value))}</span></div>`;
+    }).join('');
+    const tooltip = $('#chartTooltip');
+    tooltip.innerHTML = `<div class="tooltip-time">${escapeHtml(preciseDate(nearest.t))}</div>${rowsHtml}`;
+    tooltip.classList.remove('hidden');
+    const left = Math.min(Math.max(8, x + 10), model.width - 165);
+    tooltip.style.left = `${left}px`;
+    tooltip.style.top = `${Math.max(2, Math.min(model.height - 105, event.clientY - rect.top - 38))}px`;
+  }
+  function renderChart(range, rows) {
+    const mainArea = $('#chartArea'), canvas = $('#mainChart'), split = $('#splitCharts');
+    $$('.view-button').forEach((button) => button.classList.toggle('active', button.dataset.view === chartMode));
+    $('#chartTooltip').classList.add('hidden');
+    if (chartMode === 'split') {
+      mainArea.classList.add('hidden'); $('#chartLegend').classList.add('hidden'); split.classList.remove('hidden'); split.replaceChildren();
+      const seriesDefs = [{ name: 'Combined', color: '#e8eeeb', index: -1, dashed: true }, ...dataset.links.map((l, i) => ({ ...l, index: i }))].filter((s) => s.index === -1 || selectedLinks.has(s.index));
+      seriesDefs.forEach((s) => {
+        const card = document.createElement('div'); card.className = 'mini-chart';
+        const title = document.createElement('div'); title.className = 'mini-chart-title';
+        title.innerHTML = `<span class="legend-swatch" style="--legend-color:${s.color};background:${s.color}"></span>${escapeHtml(s.name)}`;
+        const c = document.createElement('canvas'); c.setAttribute('aria-label', `${s.name} throughput chart`); c.setAttribute('role', 'img');
+        card.append(title, c); split.appendChild(card);
+        drawCanvas(c, [s], rows, range, false);
+      });
+    } else {
+      mainArea.classList.remove('hidden'); $('#chartLegend').classList.remove('hidden'); split.classList.add('hidden');
+      const series = chartMode === 'combined' ? [{ name: 'Combined', color: '#e8eeeb', index: -1, dashed: false }] : buildSeries(rows, true);
+      chartModel = drawCanvas(canvas, series, rows, range, true);
+      canvas.onpointermove = (event) => {
+        if (!chartModel) return;
+        chartModel = drawCanvas(canvas, chartModel.series, chartModel.allRows, chartModel.range, true);
+        setChartTooltip(chartModel, event);
+      };
+      canvas.onpointerleave = () => {
+        $('#chartTooltip').classList.add('hidden');
+        if (chartModel) chartModel = drawCanvas(canvas, chartModel.series, chartModel.allRows, chartModel.range, true);
+      };
+    }
+    $('#chartStartLabel').textContent = rows.length ? shortDate(rows[0].t) : '—';
+    $('#chartEndLabel').textContent = rows.length ? shortDate(rows.at(-1).t) : '—';
+    $('#chartSubtitle').textContent = chartMode === 'combined' ? 'All link rates summed into one combined throughput series' : chartMode === 'split' ? 'Combined throughput alongside an individual chart for every link' : 'Per-link rates shown alongside combined throughput';
+  }
+  function renderLinkCards(range) {
+    const container = $('#linkCards'); container.replaceChildren();
+    const totalBits = integrate(-1, range.start, range.end);
+    dataset.links.forEach((link, index) => {
+      const bits = integrate(index, range.start, range.end);
+      const rows = rowsInRange(range.start, range.end);
+      const rates = rows.map((r) => r.values[index]).filter(Number.isFinite);
+      const coveredSeconds = Math.max(0, (Math.min(range.end, dataset.maxTime) - Math.max(range.start, dataset.minTime)) / 1000);
+      const average = coveredSeconds > 0 ? bits / coveredSeconds : (rates.length ? rates.reduce((a, b) => a + b, 0) / rates.length : 0);
+      const peak = rates.reduce((highest, rate) => Math.max(highest, rate), 0);
+      const p95 = percentile(rates, .95);
+      const share = totalBits > 0 ? Math.max(0, Math.min(100, bits / totalBits * 100)) : 0;
+      const card = document.createElement('article'); card.className = 'link-card';
+      card.innerHTML = `<div class="link-card-head"><span class="link-card-color" style="--link-color:${link.color}"></span><span>${escapeHtml(link.name)}</span><span class="link-card-tag">LINK ${String(index + 1).padStart(2, '0')}</span></div><div class="link-card-usage">${escapeHtml(formatUsage(bits))}</div><div class="link-stat-grid"><div><span>AVERAGE</span><strong>${escapeHtml(formatRate(average))}</strong></div><div><span>PEAK</span><strong>${escapeHtml(formatRate(peak))}</strong></div><div><span>P95</span><strong>${escapeHtml(formatRate(p95))}</strong></div></div><div class="link-share-row"><span>${share.toFixed(1)}% of combined</span><span>estimated</span></div><div class="share-bar"><span style="width:${share}%;background:${link.color}"></span></div>`;
+      container.appendChild(card);
+    });
+  }
+  function compareDelta(a, b) {
+    if (!b) return { text: 'No baseline', cls: 'neutral' };
+    const pct = ((a - b) / Math.abs(b)) * 100;
+    if (!Number.isFinite(pct)) return { text: '—', cls: 'neutral' };
+    const sign = pct > 0 ? '+' : '';
+    return { text: `${sign}${pct.toFixed(Math.abs(pct) >= 100 ? 0 : 1)}%`, cls: pct > .05 ? 'positive' : pct < -.05 ? 'negative' : 'neutral' };
+  }
+  function getCompareRange(range) {
+    if (compareMode === 'custom' && customCompare) return customCompare;
+    const duration = Math.max(1, range.end - range.start);
+    if (compareMode === 'previous-day') return { start: range.start - 86400000, end: range.end - 86400000 };
+    return { start: range.start - duration, end: range.start };
+  }
+  function renderComparison(range) {
+    const bRange = getCompareRange(range);
+    const a = periodMetrics(range.start, range.end), b = periodMetrics(bRange.start, bRange.end);
+    $('#periodALabel').textContent = timeCoverageLabel(range.start, range.end);
+    $('#periodBLabel').textContent = timeCoverageLabel(bRange.start, bRange.end);
+    $('#periodBTitle').textContent = compareMode === 'previous-day' ? 'Same time previous day' : compareMode === 'custom' ? 'Custom period' : 'Previous period';
+    const metrics = [
+      { label: 'Data consumed', av: a.usageBits, bv: b.usageBits, fmt: formatUsage },
+      { label: 'Average throughput', av: a.avgBps, bv: b.avgBps, fmt: formatRate },
+      { label: 'Peak throughput', av: a.peakBps, bv: b.peakBps, fmt: formatRate },
+      { label: '95th percentile', av: a.p95Bps, bv: b.p95Bps, fmt: formatRate }
+    ];
+    const hasA = a.rows.length > 0, hasB = b.rows.length > 0;
+    $('#comparisonGrid').innerHTML = metrics.map((item) => {
+      const delta = hasA && hasB ? compareDelta(item.av, item.bv) : { text: 'No data in period', cls: 'neutral' };
+      return `<div class="comparison-cell"><div class="comparison-label">${item.label}</div><div class="comparison-values"><strong>${escapeHtml(hasA ? item.fmt(item.av) : 'No data')}</strong><span class="comparison-arrow">←</span><strong>${escapeHtml(hasB ? item.fmt(item.bv) : 'No data')}</strong></div><div class="comparison-delta ${delta.cls}"><span>${delta.cls === 'positive' ? '↗' : delta.cls === 'negative' ? '↘' : '·'}</span>${escapeHtml(delta.text)} <span style="color:#646c75">vs prior</span></div></div>`;
+    }).join('');
+  }
+  function getTableRows(range) {
+    const q = $('#tableSearch').value.trim().toLowerCase();
+    return rowsInRange(range.start, range.end).filter((row) => !q || row.timestamp.toLowerCase().includes(q) || row.raw.some((v) => v.toLowerCase().includes(q)));
+  }
+  function renderTable(range) {
+    const rows = getTableRows(range);
+    visibleRows = rows;
+    const head = $('#tableHead'), body = $('#tableBody');
+    head.innerHTML = `<tr><th>Timestamp</th>${dataset.links.map((l) => `<th class="table-link-head" style="--table-color:${l.color}">${escapeHtml(l.name)} · RATE</th>`).join('')}<th>Combined</th></tr>`;
+    const pageCount = Math.max(1, Math.ceil(rows.length / PAGE_SIZE));
+    tablePage = Math.max(0, Math.min(tablePage, pageCount - 1));
+    const pageRows = rows.slice().reverse().slice(tablePage * PAGE_SIZE, (tablePage + 1) * PAGE_SIZE);
+    body.innerHTML = pageRows.map((row) => `<tr><td>${escapeHtml(preciseDate(row.t))}</td>${dataset.links.map((link, i) => `<td>${escapeHtml(row.raw[i] || '—')}</td>`).join('')}<td>${escapeHtml(formatRate(row.combined || 0))}</td></tr>`).join('');
+    $('#emptyTable').classList.toggle('hidden', rows.length > 0);
+    $('#tableCount').textContent = `${rows.length.toLocaleString()} filtered samples`;
+    $('#tableSummary').textContent = `${rows.length.toLocaleString()} timestamp-level readings · newest first`;
+    $('#pageLabel').textContent = `${tablePage + 1} / ${pageCount}`;
+    $('#prevPage').disabled = tablePage <= 0;
+    $('#nextPage').disabled = tablePage >= pageCount - 1;
+  }
+  function renderDashboard() {
+    if (!dataset) return;
+    updateDatasetHeader();
+    const range = getRange();
+    const rows = rowsInRange(range.start, range.end);
+    renderMetrics(range, rows);
+    renderLegend();
+    renderChart(range, rows);
+    renderLinkCards(range);
+    renderComparison(range);
+    renderTable(range);
+  }
+  function updateRangeInputs() {
+    const range = getRange();
+    $('#rangeStart').value = localInputDate(range.start);
+    $('#rangeEnd').value = localInputDate(range.end);
+  }
+  function exportCsv(searchFiltered = false) {
+    if (!dataset) return;
+    const range = getRange();
+    const rows = searchFiltered ? getTableRows(range) : rowsInRange(range.start, range.end);
+    const header = ['Timestamp', ...dataset.links.flatMap((link) => [`${link.name} (original)`, `${link.name} (bits/s)`]), 'Combined (bits/s)'];
+    const body = rows.map((row) => [row.timestamp, ...dataset.links.flatMap((_, i) => [row.raw[i], Number.isFinite(row.values[i]) ? row.values[i].toFixed(2) : '']), Number.isFinite(row.combined) ? row.combined.toFixed(2) : '']);
+    const content = '\uFEFF' + [header, ...body].map((r) => r.map(csvEscape).join(',')).join('\r\n');
+    const blob = new Blob([content], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement('a');
+    anchor.href = url; anchor.download = `linkpulse-${new Date(range.start).toISOString().slice(0, 16).replace(/[:T]/g, '-')}-to-${new Date(range.end).toISOString().slice(0, 16).replace(/[:T]/g, '-')}.csv`;
+    document.body.appendChild(anchor); anchor.click(); anchor.remove(); setTimeout(() => URL.revokeObjectURL(url), 1000);
+    showToast(`Exported ${rows.length.toLocaleString()} ${searchFiltered ? 'search-matched' : 'range'} samples.`);
+  }
+  function handleCsvImport(file) {
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onerror = () => showToast('Could not read that file. Please try another CSV.');
+    reader.onload = () => {
+      try {
+        dataset = buildDataset(String(reader.result || ''), file.name);
+        selectedLinks = new Set(dataset.links.map((_, i) => i));
+        rangePreset = '3h'; customRange = null; tablePage = 0; $('#tableSearch').value = '';
+        saveWorkspace(dataset);
+        renderDashboard(); updateRangeInputs();
+        const notes = [];
+        if (dataset.invalidTimes) notes.push(`${dataset.invalidTimes} rows skipped (unreadable timestamps)`);
+        if (dataset.invalidRates) notes.push(`${dataset.invalidRates} cells could not be parsed`);
+        if (dataset.bareRates) notes.push(`${dataset.bareRates} values without units interpreted as b/s`);
+        showToast(`Loaded ${dataset.rows.length.toLocaleString()} samples across ${dataset.links.length} links${notes.length ? ` · ${notes.join(' · ')}` : ''}.`);
+      } catch (error) { showToast(error.message || 'Could not parse this CSV.'); }
+    };
+    reader.readAsText(file);
+  }
+  function setPreset(value) {
+    rangePreset = value;
+    if (value === 'custom') {
+      $('#rangeCustom').classList.remove('hidden');
+      updateRangeInputs();
+    } else {
+      $('#rangeCustom').classList.add('hidden');
+      customRange = null;
+    }
+    $$('.range-pill').forEach((button) => button.classList.toggle('active', button.dataset.range === value));
+    tablePage = 0;
+    renderDashboard();
+  }
+  function onResize() {
+    if (!dataset) return;
+    const range = getRange();
+    renderChart(range, rowsInRange(range.start, range.end));
+  }
+  function setupEvents() {
+    $('#fileInput').addEventListener('change', (event) => { handleCsvImport(event.target.files?.[0]); event.target.value = ''; });
+    const triggerImport = () => $('#fileInput').click();
+    $('#importButton').addEventListener('click', triggerImport);
+    $('#sidebarImport').addEventListener('click', triggerImport);
+    $('#exportButton').addEventListener('click', () => exportCsv(false));
+    $('#exportTableButton').addEventListener('click', () => exportCsv(true));
+    $$('.range-pill').forEach((button) => button.addEventListener('click', () => setPreset(button.dataset.range)));
+    $('#applyRange').addEventListener('click', () => {
+      const start = parseInputDate($('#rangeStart')), end = parseInputDate($('#rangeEnd'));
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { showToast('Choose a valid start and end time.'); return; }
+      customRange = { start, end }; rangePreset = 'custom'; tablePage = 0; renderDashboard();
+    });
+    $('#compareMode').addEventListener('change', (event) => {
+      compareMode = event.target.value;
+      $('#compareCustom').classList.toggle('hidden', compareMode !== 'custom');
+      const r = getRange();
+      if (compareMode === 'custom') {
+        const duration = Math.max(1, r.end - r.start);
+        $('#compareStart').value = localInputDate(Math.max(dataset.minTime, r.start - duration));
+        $('#compareEnd').value = localInputDate(Math.max(dataset.minTime, r.start));
+        customCompare = { start: parseInputDate($('#compareStart')), end: parseInputDate($('#compareEnd')) };
+      }
+      renderComparison(r);
+    });
+    $('#applyCompare').addEventListener('click', () => {
+      const start = parseInputDate($('#compareStart')), end = parseInputDate($('#compareEnd'));
+      if (!Number.isFinite(start) || !Number.isFinite(end) || end <= start) { showToast('Choose a valid comparison start and end.'); return; }
+      customCompare = { start, end }; renderComparison(getRange());
+    });
+    $('#tableSearch').addEventListener('input', () => { tablePage = 0; renderTable(getRange()); });
+    $('#prevPage').addEventListener('click', () => { tablePage--; renderTable(getRange()); });
+    $('#nextPage').addEventListener('click', () => { tablePage++; renderTable(getRange()); });
+    $$('.view-button').forEach((button) => button.addEventListener('click', () => { chartMode = button.dataset.view; renderDashboard(); }));
+    $$('.nav-item').forEach((button) => button.addEventListener('click', () => {
+      document.getElementById(button.dataset.scroll)?.scrollIntoView({ behavior: 'smooth' });
+      $$('.nav-item').forEach((item) => item.classList.toggle('active', item === button));
+    }));
+    const showHelp = () => $('#helpModal').classList.remove('hidden');
+    const hideHelp = () => $('#helpModal').classList.add('hidden');
+    $('#helpButton').addEventListener('click', showHelp); $('#closeHelp').addEventListener('click', hideHelp); $('#closeHelpFooter').addEventListener('click', hideHelp);
+    $('#helpModal').addEventListener('click', (event) => { if (event.target === $('#helpModal')) hideHelp(); });
+    window.addEventListener('resize', () => { clearTimeout(window.__lpResize); window.__lpResize = setTimeout(onResize, 100); });
+  }
+  async function initialize() {
+    db = await openDatabase();
+    const saved = await loadWorkspace();
+    if (saved && Array.isArray(saved.rows) && saved.rows.length && Array.isArray(saved.links)) dataset = saved;
+    else if (window.DEMO_CSV) {
+      try { dataset = buildDataset(window.DEMO_CSV, 'Downloadperlink_Kopa,MTNandStarlink-data-as-joinbyfield-2026-12-0311_32_47.csv'); saveWorkspace(dataset); }
+      catch (error) { showToast(error.message || 'The example CSV could not be parsed.'); }
+    }
+    if (!dataset) {
+      dataset = { sourceName: 'No CSV loaded', rows: [], links: [], minTime: 0, maxTime: 0 };
+      showToast('Import a CSV to begin analyzing your links.');
+    }
+    selectedLinks = new Set(dataset.links.map((_, i) => i));
+    setupEvents();
+    if (dataset.rows.length) { updateRangeInputs(); renderDashboard(); }
+  }
+
+  initialize();
+})();
+
+  </script>
+</body>
+</html>
